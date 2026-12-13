@@ -17,6 +17,7 @@ from __future__ import annotations
 import difflib
 import json
 import logging
+import random
 import time
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -25,6 +26,7 @@ from app.providers.llm import ToolSpec
 from app.resort import availability as av
 from app.resort.agent import conversation, holds
 from app.resort.agent import photos_plan as pp
+from app.resort.agent.facts import team_number
 from app.resort.agent.language import TurnLanguage
 from app.resort.agent.outbox import Outbox
 from app.resort.agent.state import LANGUAGES, Enquiry, clear_companion
@@ -45,6 +47,10 @@ I18N_LANG = {"en": "en", "manglish": "mn", "tanglish": "tn", "hinglish": "hn"}
 
 ALREADY_SENT = "Already sent to the guest (see sent): never write it again."  # the note's start when a tool sent messages
 SENT_NOTE = "Tell the guest what matters with reply(), using the owner's wording from the prompt."
+GLIMPSE_NOTE = ("Photos were sent; availability was NOT checked. In the same reply, say once, in plain words, that you need "
+                "their check-in date, check-out date and number of adults to check availability. Answer anything else "
+                "they asked too. Never the full form, never say free or available.")
+SAMPLE_STAY_PHOTOS = 4  # owner, 2026-12-13: a stay asked about with no dates (e.g. tents) gets 4 sample photos
 UNCHANGED_NOTE = "The stay is unchanged. Answer what the guest asked with reply()."
 # per-person resorts, more than 2 nights (owner's flow step 2): code's own question after the 1-night package
 CUSTOMISED_ASK = "Would you like a customised package? Reply yes or no."
@@ -178,18 +184,17 @@ TOOL_SCHEMAS = [
             "language": LANGUAGE_FIELD}}),
     ToolSpec(
         "send_photos",
-        "The guest asks for photos / pics / images, or for a room type, in any words ('pics?'). A general 'details' "
-        "request is send_details, not this. kind: room_type (also pass room_type), "
-        "resort, other_room, all_rooms, default (no room named), more. purpose: see = they only want to look (no "
-        "availability check, never say free); consider = another room, switching, or is it free (checks THEIR dates). "
-        "No dates yet: no photos unless insist=true (they insist: 'just send photos', 'photos first', asked again). "
-        "It never switches their room: only a clear CHOICE ('take X', 'X venam') → update_enquiry room_picks.",
+        "The guest asks for photos / pics / images, or about the stays, rooms or a room type / stay (tent, A-Frame), in "
+        "any words ('pics?'). A general 'details' request is send_details, not this. kind: room_type (also pass "
+        "room_type; a per-person stay name goes here too), resort, other_room, all_rooms, default (no room named), more. "
+        "purpose: see = they only want to look (no availability check, never say free); consider = another room, "
+        "switching, or is it free (checks THEIR dates). No dates yet: photos go at once (only the room or stay they "
+        "named, else glimpses and one photo of each room type or stay), no availability check. It never switches "
+        "their room: only a clear CHOICE ('take X', 'X venam') → update_enquiry room_picks.",
         {"type": "object", "properties": {
             "kind": {"type": "string", "enum": list(pp.KINDS)},
             "purpose": {"type": "string", "enum": ["see", "consider"]},
-            "insist": {"type": "boolean", "description": "true only when no dates are known and the guest insists on "
-                                                         "photos first"},
-            "room_type": {"type": "string", "description": "only for kind room_type: a room type name from FACTS"},
+            "room_type": {"type": "string", "description": "only for kind room_type: a room type or stay name from FACTS"},
             "language": LANGUAGE_FIELD},
          "required": ["kind", "purpose"]}),
     ToolSpec(
@@ -732,8 +737,8 @@ class AgentTools:
         return towns_and(self.bot)
 
     def _numbers(self, prop: Property | None) -> str:
-        """The team's numbers for this resort (else every resort's), as the guest is given them."""
-        return self.bot._owner_numbers({"form_place": prop.id if prop else None})
+        """The team's number for this resort, as the guest is given it (one number, one source)."""
+        return team_number(self.bot, prop)
 
     def _room(self, rooms: list[RoomType], name: str) -> RoomType | None:
         """A room type by the name the AI passed (any case, a part of the name, or a close spelling)."""
@@ -1654,6 +1659,55 @@ class AgentTools:
         """'Yes, X is also free for your dates.' before its label and photos: a code-checked fact, so code says it."""
         self.out.text("also_free", t("also_free", lang, room=room))
 
+    def _glimpses(self, enq: Enquiry, prop: Property, lang: str) -> dict[str, Any]:
+        """Room-based resort, no dates yet (owner, 2026-12-11): the resort's common glimpses (not sent yet), then one
+        random photo of each room type. Availability is checked only once the guest gives dates."""
+        bot, phone = self.bot, self.phone
+        sent = pp.sent_refs(bot, phone, self.out)
+        steps: list[tuple[RoomType | None, list[str]]] = []
+        if general := pp.general_photos(prop, sent, bot):
+            steps.append((None, general))
+        taken = set(sent) | set(general)
+        for rt in bot.repo.list_room_types(prop.id):
+            pool = [r for r in pp.room_refs(bot, rt, enq, 1, phone) if r not in taken]
+            if pool:
+                pick = random.choice(pool)
+                taken.add(pick)
+                steps.append((rt, [pick]))
+        count = pp.queue_steps(self.out, steps, bot, enq, phone)
+        return {"photos": count, "glimpses": True, "rooms": [rt.name for rt, _ in steps if rt is not None]}
+
+    def _stay_samples(self, prop: Property, stay_name: str) -> dict[str, Any]:
+        """Per-person resort, no dates yet (owner, 2026-12-13). A stay the guest asked about (e.g. tents): its first
+        SAMPLE_STAY_PHOTOS photos not sent yet, in the dashboard's order, picked by photo id (never by looking at the
+        image); no other stay's photos. No stay named: the resort's glimpse photos, then one photo of each stay."""
+        doc = packages.doc_of(prop)
+        sent = pp.sent_refs(self.bot, self.phone, self.out)
+        if stay_name:
+            stay = packages.stay_for(doc, stay_name)
+            if stay is None:
+                return {"problem": f"there is no stay '{stay_name}'; the stays are in PACKAGE KNOWLEDGE"}
+            refs = [r for r in packages.photo_refs_of(stay) if r not in sent][:SAMPLE_STAY_PHOTOS]
+            if refs:
+                self.out.text("stay_label", f"*{stay['name']}*")
+                self.out.photos(f"photos:{len(refs)}", refs)
+            return {"photos": len(refs), "stays": [stay["name"]]}
+        count, shown = 0, []
+        taken = set(sent)
+        if glimpse := [r for r in [*prop.photo_urls, *(p["ref"] for p in doc["common_photos"])] if r not in taken]:
+            self.out.photos(f"photos:{len(glimpse)}", glimpse)
+            taken |= set(glimpse)
+            count += len(glimpse)
+        for stay in packages.enabled_stays(doc):
+            pick = next((r for r in packages.photo_refs_of(stay) if r not in taken), None)
+            if pick:
+                self.out.text(f"stay_label:{stay['id']}", f"*{stay['name']}*")
+                self.out.photos("photos:1", [pick])
+                taken.add(pick)
+                count += 1
+                shown.append(stay["name"])
+        return {"photos": count, "glimpses": True, "stays": shown}
+
     def send_photos(self, args: dict[str, Any]) -> dict[str, Any]:
         bot, phone, repo = self.bot, self.phone, self.bot.repo
         start = len(self.out.keys)
@@ -1687,19 +1741,19 @@ class AgentTools:
             # after payment photos are still always allowed: planned without dates, so the guest's own paid booking
             # never makes their room look 'not free' (fix round 4)
             facts = self._photos(view, prop, kind, room_type, lang)
-        elif not (enq.check_in and enq.check_out):  # owner, 2026-11-26: no dates -> the form first, photos only if
-            if not insist:                         # the guest insists
-                got = {"check_in": bool(enq.check_in), "check_out": bool(enq.check_out), "persons": bool(enq.adults),
-                       "rooms": enq.rooms or 0}
-                enq.save(repo, phone)
-                return self._result(True, {"photos": 0, "dates_missing": True,
-                                           "form_lines": pp.form_lines(got, prop.adult_min_age, prop.pricing == PER_PERSON),
-                                           "form_reason": "availability"}, start, enq,
-                                    "No photos yet: reply with the form (form_reason availability). Send photos only "
-                                    "if the guest insists (insist=true).")
-            facts = {**self._photos(view, prop, kind, room_type, lang), "dates_missing": True}
-            note = ("Photos sent. Add ONE short reminder (max 10 words), e.g. 'Please share your dates to check "
-                    "availability.' Never the full form again.")
+        elif not (enq.check_in and enq.check_out):
+            # owner, 2026-12-13 (replaces 2026-11-26 "no dates -> the form first"): photos go at once, never an
+            # availability check; only the room / stay the guest asked about, else the glimpses and one photo of each
+            # room type / stay. The reply then asks for the dates (GLIMPSE_NOTE).
+            named = room_type if kind == "room_type" else ""
+            if prop.pricing == PER_PERSON:
+                facts = self._stay_samples(prop, named)
+            elif named:
+                facts = self._photos(view, prop, "room_type", named, lang)
+            else:
+                facts = self._glimpses(view, prop, lang)
+            facts = {**facts, "dates_missing": True, "availability_checked": False}
+            note = GLIMPSE_NOTE if "problem" not in facts else "Call again with a room type or stay from FACTS."
         elif purpose == "see":  # dates known, they only want to look: no availability check
             facts = {**self._photos(view, prop, kind, room_type, lang), "availability_checked": False}
             note = "Photos only: availability was NOT checked, so never say free or available."

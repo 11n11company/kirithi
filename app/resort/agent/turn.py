@@ -38,7 +38,7 @@ from app.resort.agent import usage
 from app.resort.agent.outbox import Outbox, near_same
 from app.resort.agent.prompt import build_system_prompt
 from app.resort.agent.state import Enquiry
-from app.resort.agent.tools import I18N_LANG, TOOL_SCHEMAS, AgentTools, towns_or
+from app.resort.agent.tools import I18N_LANG, TOOL_SCHEMAS, AgentTools, team_number, towns_or
 from app.resort.chat import RESTART_MARK
 from app.resort.i18n import t
 
@@ -531,7 +531,10 @@ def split_reply(reply: str) -> list[str]:
         if own and not re.search(r"[A-Za-z0-9]", own):
             own = ""
     if owner and any(OWNER_LINE.match(o) for o in owner):
-        return ["\n".join(owner).strip()]  # owner, 2026-11-26: a handoff is ONLY the team's numbers, nothing else
+        # owner, 2026-12-13 (replaces 2026-11-26 "a handoff is ONLY the team's numbers"): the guest's answers stay in
+        # the same reply, then the team line, which the agent adds only for what it cannot answer, once per chat. The
+        # form / location / name asks wait: the team line is the last word on that question.
+        return [x for x in (own, "\n".join(owner).strip()) if x]
     parts = [own, "\n".join(location).strip(), "\n".join(owner).strip(), "\n".join(form).strip(),
              " ".join(ask).strip()]
     return [x for x in parts if x]
@@ -589,7 +592,7 @@ def emergency_line(bot: Any, phone: str, lang: str) -> str:
     """The safety line for an active emergency (2026-11-28): 112 / 101 and the team's numbers, in the guest's language."""
     enq = Enquiry.load(bot.repo, phone)
     prop = bot.repo.get_property(enq.place) if enq.place else None
-    return t("emergency_safety", lang, numbers=bot._owner_numbers({"form_place": prop.id if prop else None}))
+    return t("emergency_safety", lang, numbers=team_number(bot, prop))
 
 
 def step_line(bot: Any, phone: str, lang: str) -> str:

@@ -67,17 +67,20 @@ def test_the_prompt_and_room_picks_say_what_choosing_is():
 
 
 def test_the_photo_rule_is_in_the_prompt_and_the_tool():
-    # owner, 2026-11-26: no dates -> the form first; photos only if the guest insists; see vs consider
-    assert "no dates yet" in SYSTEM and "purpose consider" in SYSTEM
+    # owner, 2026-12-13 (replaces 2026-11-26 "no dates -> the form first"): no dates -> photos at once, then the dates;
+    # see vs consider once the dates are known
+    assert "No dates yet: it sends only the room or stay they named" in SYSTEM and "purpose consider" in SYSTEM
+    assert "to check availability" in SYSTEM and "insist" not in SYSTEM
     desc = spec("send_photos").description
-    assert "insist=true" in desc and "purpose: see" in desc and "consider" in desc
+    assert "No dates yet: photos go at once" in desc and "purpose: see" in desc and "consider" in desc
+    assert "insist" not in desc
 
 
-def test_photos_before_any_dates_go_without_asking_for_dates(pw):  # noqa: F811
+def test_photos_before_any_dates_go_without_the_form(pw):  # noqa: F811
     w = pw
     Enquiry(place=w.p1.id).save(w.repo, GUEST)
-    result, items, _ = prun(w, "send_photos", {"insist": True, "kind": "default"})
-    assert keys(items)[:2] == ["room_label", "photos:2"] and "form" not in keys(items)[:2]
+    result, items, _ = prun(w, "send_photos", {"kind": "default"})
+    assert keys(items)[:3] == ["photos:3", "room_label", "photos:1"] and "form_lines" not in result["facts"]
 
 
 def test_more_photos_go_on_with_the_next_free_room_number(pw):  # noqa: F811
