@@ -240,3 +240,26 @@ html body .user-menu{flex:0 0 auto}
 @media (max-width:420px){
   .card-cards tr{grid-template-columns:minmax(0,1fr)}
 }
+
+/* calendar day colours (owner's reference, 2026-12-13): full = solid green, partly booked = light green, waiting for
+   payment = red, free = plain. Loaded last, so it wins over the plain-card rule above. */
+html body .cal-day.s-full{background:#16b36e;border-color:transparent;color:#fff}
+html body .cal-day.s-busy{background:#e3f8ee;border-color:transparent}
+html body .cal-day.s-hold{background:#ea6a5f;border-color:transparent;color:#fff}
+html body .cal-day.s-full .num,html body .cal-day.s-hold .num,
+html body .cal-day.s-full .occ-txt,html body .cal-day.s-hold .occ-txt,
+html body .cal-day.s-full .occ-txt em,html body .cal-day.s-hold .occ-txt em{color:#fff}
+html body .cal-day.s-full.today .num,html body .cal-day.s-hold.today .num{background:#fff;color:var(--ink)}
+.day-legend .dot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px;border:1px solid var(--line)}
+.day-legend .dot.s-full{background:#16b36e;border-color:#16b36e}.day-legend .dot.s-busy{background:#e3f8ee}
+.day-legend .dot.s-hold{background:#ea6a5f;border-color:#ea6a5f}.day-legend .dot.s-free{background:var(--card)}
+
+/* bookings: day / week filters (owner, 2026-12-13) */
+.mg-periods{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
+.mg-periods>a{padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--muted) !important;text-decoration:none;font-weight:500;white-space:nowrap}
+.mg-periods>a.on{background:var(--ink);border-color:var(--ink);color:var(--card) !important}
+.mg-pick{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.mg-pick label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.mg-pick label.on{color:var(--ink);font-weight:600}
+.mg-pick input[type=date]{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+@media (max-width:640px){.mg-pick{margin-left:0;width:100%}}

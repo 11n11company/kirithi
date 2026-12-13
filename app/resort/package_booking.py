@@ -285,12 +285,27 @@ def mark_paid(bot: Any, booking_id: str, link_id: str, payment_id: str, amount: 
     if late_conflict:
         alert(bot, pb["property_id"], f"Package booking {booking_id} is paid, but its units were taken after the hold ran "
                                       f"out. Call the guest.", booking_id)
+        _new_conversation(bot, pb["phone"], "", now)
     else:
         text = glimpse.text_or_failure(bot, booking_id, lambda: glimpse.package_text(bot, pb))  # once: only on the first payment
-        if not _send(bot, pb["phone"], text):
+        sent = _send(bot, pb["phone"], text)
+        if not sent:
             alert(bot, pb["property_id"], f"Package booking {booking_id} is PAID, but the confirmation could not be sent "
                                           f"to the guest. Message them yourself.", booking_id)
+        _new_conversation(bot, pb["phone"], text if sent else "", now)
     return "paid"
+
+
+def _new_conversation(bot: Any, phone: str, confirmation: str, now: datetime) -> None:
+    """A paid package booking ends the conversation, as a paid room booking does (flow.end_conversation; live chat
+    2026-12-13: after 'Booking Confirmed ✅' an 'ok' got the old stay question again). The chat log gets the restart mark,
+    so the AI's view of the chat starts after the finished booking, then the confirmation that went out, so the AI knows
+    it was sent (it was sent straight to WhatsApp and never logged). The paid booking stays in the guest's records."""
+    from app.resort.chat import RESTART_MARK
+    from app.resort.models import ChatMessage
+    bot.repo.add_chat(ChatMessage(phone, "out", RESTART_MARK, now, "system"))
+    if confirmation:
+        bot.repo.add_chat(ChatMessage(phone, "out", confirmation, now, "text"))
 
 
 def end_companion(bot: Any, pb: dict[str, Any]) -> None:

@@ -325,7 +325,7 @@ def test_12_a_companion_after_a_paid_booking_gets_its_own_booking_and_the_paid_o
     assert after["status"] == "paid" and after["adults"] == 2 and after["units"] == before["units"]
     assert after["payment_link_id"] == before["payment_link_id"] and after["paid_amount"] == before["paid_amount"]
     companion = next(b for b in bookings.values() if b["id"] != pb["id"])
-    assert companion["companion_of"] == pb["id"] and companion["adults"] == 1
+    assert companion["companion_of"].startswith(pb["id"] + "/") and companion["adults"] == 1  # paid id / companion's own id
     assert companion["advance"] == 1700  # 50 % of one Tent adult (3,400)
     assert companion["status"] == "hold" and companion["payment_link_id"]
 
@@ -380,7 +380,9 @@ def test_15_a_new_request_for_paid_dates_with_another_party_is_not_called_alread
     pb = w.repo.list_package_bookings(prop(w).id)[0]
     package_booking.handle_event(w.bot, PaymentEvent("paid", pb["payment_link_id"], pb["id"], "pay_1", TENT_ADVANCE), w.clock.now())
     result, _ = call(w, "update_enquiry", {"place": "Kanthalloor", "check_in": CI.isoformat(), "check_out": CO.isoformat(),
-                                           "adults": 5, "stay_type": "Tent"}, said="dec 13 to 15 , 5 ppl")
+                                           "adults": 5, "stay_type": "Tent"}, said="kanthalloor dec 13 to 15 , 5 ppl")
+    # (2026-12-13: a paid package now ends the conversation, like a paid room booking, so the new request names the
+    # place itself; a place from before the payment is never assumed)
     assert result["facts"].get("paid_party_differs") is True
     assert not result["facts"].get("already_paid")
     assert w.repo.get_package_booking(pb["id"])["adults"] == 2  # the paid booking is untouched

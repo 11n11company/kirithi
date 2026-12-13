@@ -33,13 +33,13 @@ def test_package_and_room_bookings_share_one_list_and_categories_filter_them(env
     repo.save_package_booking(_package(p2, guest="Ravi"))
 
     client, _ = login(app)
-    everything = client.get(f"{BASE}/bookings").text
+    everything = client.get(f"{BASE}/bookings?status=all").text  # the list opens on Confirmed
     assert "Ravi" in everything and PHONE in everything  # the package booking is in the main list
     assert "2 Nights / 3 Days" in everything and "Asha" in everything  # room booking and package booking side by side
 
-    vibes = client.get(f"{BASE}/bookings?category=Vibes").text
+    vibes = client.get(f"{BASE}/bookings?status=all&category=Vibes").text
     assert "Ravi" in vibes and "Asha" not in vibes
-    pozhi = client.get(f"{BASE}/bookings?category=Pozhiyoram").text
+    pozhi = client.get(f"{BASE}/bookings?status=all&category=Pozhiyoram").text
     assert "Asha" in pozhi and "Ravi" not in pozhi
     assert "Pozhiyoram" in everything and "Vibes" in everything  # the category tabs come from the owner's names
 
@@ -54,7 +54,7 @@ def test_a_new_property_with_a_new_category_needs_no_code_change(env):
 
     client, _ = login(app)
     assert "Coastal" in client.get(f"{BASE}/bookings").text  # the new category is a tab straight away
-    assert "Asha" in client.get(f"{BASE}/bookings?category=Coastal").text
+    assert "Asha" in client.get(f"{BASE}/bookings?status=all&category=Coastal").text
 
 
 def test_status_filter_applies_to_package_rows(env):

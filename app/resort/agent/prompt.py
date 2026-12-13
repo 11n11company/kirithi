@@ -18,7 +18,7 @@ from app.providers.llm.base import CACHE_SPLIT
 from app.resort.agent import conversation
 from app.resort.agent.facts import build_facts
 from app.resort.agent.state import Enquiry
-from app.resort.agent.tools import towns_and, towns_or
+from app.resort.agent.tools import package_line, package_records, towns_and, towns_or
 from app.resort.i18n import status_name
 
 SYSTEM = """You are the WhatsApp front desk of {brand} (resorts in {towns}). You understand any words, spelling or language.
@@ -114,7 +114,7 @@ BOOKING FLOW
   none is chosen, else the chosen one); never a rate not stored; no total before the glimpse (total = rate × adults from the
   glimpse tool result only).
   Judgment, not a script: work out from the chat what the guest wants; ask only what is missing, one question at a time,
-  never again for anything saved. Show only the stay and package they chose; another only if asked. Offer an add-on (get_add_ons lists this property's own) only when the guest asks about them; add-on prices only from tool results.
+  never again for anything saved. Show only the stay type and package the guest chose; another only if asked. Offer an add-on (get_add_ons lists this property's own) only when the guest asks about them; add-on prices only from tool results.
   Language: reply in English by default; in Manglish or Tanglish when the guest writes in them. Never reply in Malayalam script or Tamil script. Payment, advance, link and booking-confirmation lines are always English. Owner texts are never reworded.
   Packages are picked by code by their nights (the package whose nights equal the stay's nights), for the chosen stay. Write only a short lead-in line; never pick, write or retype a package, a template or an owner text yourself.
 - A companion after a booking (a confirmed or paid booking, and someone else is coming or they add a person): a NEW
@@ -204,8 +204,10 @@ def guest_records(bot: Any, phone: str, fresh: bool) -> str:
     booking' still works) and nothing of the old enquiry; bookings made after the restart are listed as usual. Without
     a restart it is the bot's usual records block."""
     since = conversation.restarted_at(bot, phone)
+    packs = package_records(bot, phone)  # Kanthalloor packages: the old records block lists room bookings only
     if since is None:
-        return bot._guest_memory(phone, fresh) + "\n" + REFERENCE_ONLY
+        extra = ["- Package bookings:", *(package_line(bot, pb) for pb in packs)] if packs else []
+        return "\n".join([bot._guest_memory(phone, fresh), *extra, REFERENCE_ONLY])
     today = bot._today()
     guest = bot.repo.get_guest(phone)
     lines = ["GUEST RECORDS (from our database)",
@@ -224,6 +226,10 @@ def guest_records(bot: Any, phone: str, fresh: bool) -> str:
         shown += 1
         if shown == 4:
             break
+    for pb in packs:  # paid ones always; an open hold only when made after the restart
+        if pb["status"] == "paid" or pb.get("created_at", "") > since.isoformat():
+            lines.append(package_line(bot, pb))
+            shown += 1
     if not shown:
         lines.append("- No confirmed booking.")
     lines.append("- The guest sent 'restart' and was already greeted: the same conversation continuing from that "

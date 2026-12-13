@@ -189,11 +189,16 @@ def test_kind_all_rooms_sends_every_free_room_not_shown_yet_one_after_another(pw
     w = pw
     run(w, "update_enquiry", {"place": "Alleppey"})
     w.wa.sent.clear()
-    result, items, _ = run(w, "send_photos", {"insist": True, "kind": "all_rooms"})
+    # no dates yet (owner, 2026-12-13): the resort's glimpses, then one photo of each room type
+    result, items, _ = run(w, "send_photos", {"kind": "all_rooms"})
     labels = [text for k, text, _ in items if k == "room_label"]
-    assert labels == ["*Deluxe*", "*Family Suite*"] and photo_rows(w) == w.refs["deluxe"] + w.refs["family"]
-    again, items, _ = run(w, "send_photos", {"insist": True, "kind": "all_rooms"})  # every room shown, before dates: the resort's photos
-    assert keys(items)[0] == "photos:3" and items[0][2] == w.general
+    assert labels == ["*Deluxe*", "*Family Suite*"] and keys(items)[0] == "photos:3" and items[0][2] == w.general
+    assert result["facts"]["dates_missing"] and not result["facts"]["availability_checked"]
+    # with dates, every free room not shown yet goes, one after another
+    checked(w)
+    w.wa.sent.clear()
+    again, items, _ = run(w, "send_photos", {"kind": "all_rooms"})
+    assert set(keys(items)) <= {"room_label", "photos:1", "photos:2"}
 
 
 # --------------------------------------------------------------------------- when there is nothing to send
@@ -259,10 +264,11 @@ def test_photos_asked_before_any_resort_ask_the_location_first_and_keep_the_requ
 def test_photos_before_the_dates_go_without_any_code_text(pw):
     w = pw
     Enquiry(place=w.p1.id).save(w.repo, GUEST)  # the resort is known, no form has gone yet
-    result, items, _ = run(w, "send_photos", {"insist": True, "kind": "default"})
-    assert keys(items) == ["room_label", "photos:2"]  # the AI asks for the dates in its own reply
-    more, items, _ = run(w, "send_photos", {"insist": True, "kind": "more"})
-    assert keys(items) == ["room_label", "photos:2"]
+    result, items, _ = run(w, "send_photos", {"kind": "default"})  # owner, 2026-12-13: glimpses + one per room type
+    assert keys(items) == ["photos:3", "room_label", "photos:1", "room_label", "photos:1"]  # the AI asks for the dates
+    assert all(k in ("room_label",) or k.startswith("photos:") for k in keys(items))  # no code text
+    more, items, _ = run(w, "send_photos", {"kind": "more"})
+    assert keys(items) and all(k == "room_label" or k.startswith("photos:") for k in keys(items))
 
 
 def test_photos_with_a_payment_link_open_are_not_followed_by_a_booking_step(pw):

@@ -3,7 +3,10 @@
 {% block title %}Bookings · Resort Desk{% endblock %}
 {% block content %}
 {# Bookings management in the owner's reference style (2026-11-18): summary cards, status tabs, search, one clean table #}
-{% set keep = {'property_id': f.get('property_id', ''), 'q': f.get('q', ''), 'sort': f.get('sort', ''), 'category': f.get('category', '')} %}
+{% set keep = {'property_id': f.get('property_id', ''), 'q': f.get('q', ''), 'sort': f.get('sort', ''), 'category': f.get('category', ''),
+                'period': f.get('period', ''), 'date': f.get('date', ''), 'week_of': f.get('week_of', '')} %}
+{% set dates = ('period', 'date', 'week_of', 'from', 'to') %}
+{% macro period_url(p) -%}{{ BASE }}/bookings?status={{ f.get('status', '') }}{% if p %}&period={{ p }}{% endif %}{% for k, v in keep.items() if v and k not in dates %}&{{ k }}={{ v|urlencode }}{% endfor %}{%- endmacro %}
 {% macro tab_url(status) -%}{{ BASE }}/bookings?status={{ status }}{% for k, v in keep.items() if v %}&{{ k }}={{ v|urlencode }}{% endfor %}{%- endmacro %}
 <div class="mg-head"><h1>Bookings management</h1>
   <div class="actions"><a class="btn" href="{{ BASE }}/bookings/export.csv?{{ query }}">{{ icon('download') }} Export</a>
@@ -20,9 +23,21 @@
 </nav>{% endif %}
 
 <nav class="mg-tabs">
-  <a href="{{ tab_url('') }}" class="{{ 'on' if not f.get('status') }}">All <i>{{ total_count }}</i></a>
+  <a href="{{ tab_url('all') }}" class="{{ 'on' if f.get('status') == 'all' }}">All <i>{{ total_count }}</i></a>
   {% for key, label in [('paid', 'Confirmed'), ('hold', 'Waiting for payment'), ('checked_in', 'In house'), ('checked_out', 'Completed'), ('cancelled', 'Cancelled'), ('expired', 'Expired')] %}
   <a href="{{ tab_url(key) }}" class="{{ 'on' if f.get('status') == key }}">{{ label }}{% if counts[key] %} <i>{{ counts[key] }}</i>{% endif %}</a>{% endfor %}
+</nav>
+
+{# day / week filters on the stay dates (owner, 2026-12-13) #}
+<nav class="mg-periods" aria-label="Stay dates">
+  <a href="{{ period_url('') }}" class="{{ 'on' if not (f.get('period') or f.get('date') or f.get('week_of') or f.get('from') or f.get('to')) }}">Any date</a>
+  {% for key, label in periods %}<a href="{{ period_url(key) }}" class="{{ 'on' if f.get('period') == key }}">{{ label }}</a>{% endfor %}
+  <form method="get" class="mg-pick">
+    <input type="hidden" name="status" value="{{ f.get('status', '') }}">
+    {% for k, v in keep.items() if v and k not in dates %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label class="{{ 'on' if f.get('date') }}">Day <input type="date" name="date" value="{{ f.get('date', '') }}" onchange="this.form.week_of.value='';this.form.submit()"></label>
+    <label class="{{ 'on' if f.get('week_of') }}">Week of <input type="date" name="week_of" value="{{ f.get('week_of', '') }}" onchange="this.form.date.value='';this.form.submit()"></label>
+  </form>
 </nav>
 
 <form class="mg-tools" method="get">

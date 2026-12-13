@@ -49,7 +49,7 @@
 <section class="card hm-occ"><h3>Next 14 days</h3>
 {% for p, days in occ %}
 <div class="occ">{% if occ|length > 1 %}<div class="occ-name">{{ p.name }}</div>{% endif %}
-  <div class="occ-bars">{% for d in days %}<a href="{{ BASE }}/bookings?property_id={{ p.id }}&date={{ d.day }}" title="{{ d.day.strftime('%d %b') }}: {{ d.used }}/{{ d.total }} rooms">
+  <div class="occ-bars">{% for d in days %}<a href="{{ BASE }}/bookings?status=all&property_id={{ p.id }}&date={{ d.day }}" title="{{ d.day.strftime('%d %b') }}: {{ d.used }}/{{ d.total }} rooms">
     <i style="height:{{ [d.pct, 4]|max }}%" class="{{ 'full' if d.pct >= 90 else 'mid' if d.pct >= 50 }}"></i><small>{{ d.day.day }}</small></a>{% endfor %}</div></div>
 {% else %}{{ empty("Add a property to see occupancy", "building", BASE ~ "/properties", "Go to properties") }}{% endfor %}
 </section>
