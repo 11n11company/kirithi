@@ -1,12 +1,19 @@
-"""Photos and availability (owner, 2026-11-26): no dates -> the form first, photos only if the guest insists; dates
-known -> purpose see (photos, no availability check) or consider (THEIR dates checked: free -> 'also free' + label +
-photos, not free -> no photos). A room is said free only when a tool returned it free this turn. FAKE LLM only."""
+"""Photos and availability (owner, 2026-12-13, replaces 2026-11-26 "no dates -> the form first"): no dates -> photos at
+once (only the room or stay the guest named, a stay: 4 sample photos; else the glimpses and one photo of each room type
+or stay), then the reply asks for the dates; availability is never checked before the dates. Dates known -> purpose see
+(photos, no availability check) or consider (THEIR dates checked: free -> 'also free' + label + photos, not free -> no
+photos). A room is said free only when a tool returned it free this turn. FAKE LLM only."""
 
 from __future__ import annotations
 
-from test_agent_photos import STAY, block, checked, keys, photo_rows, pw, run  # noqa: F401  (pw is a fixture)
-from test_bot import GUEST, world  # noqa: F401  (world is a fixture)
+from dataclasses import replace
 
+from test_agent_photos import PNG, STAY, block, checked, keys, photo_rows, pw, run  # noqa: F401  (pw is a fixture)
+from test_bot import GUEST, world  # noqa: F401  (world is a fixture)
+from test_kanthalloor_packages import setup as kanthalloor
+
+from app.resort import packages
+from app.resort import photos as ph
 from app.resort.agent import guard
 from app.resort.agent.state import Enquiry
 
@@ -15,18 +22,36 @@ def place_only(w):
     Enquiry(place=w.p1.id).save(w.repo, GUEST)
 
 
-def test_no_dates_and_photos_asked_gives_the_form_and_no_photos(pw):  # noqa: F811
+def test_no_dates_sends_the_glimpses_and_one_photo_of_each_room_then_asks_for_the_dates(pw):  # noqa: F811
     place_only(pw)
     result, items, _ = run(pw, "send_photos", {"kind": "default", "purpose": "see"})
-    assert keys(items) == [] and photo_rows(pw) == []
-    assert result["facts"]["form_reason"] == "availability" and result["facts"]["form_lines"][0] == "Check in :"
+    # the 3 general photos, then each room type's label with ONE of its photos; no form, no availability check
+    assert keys(items) == ["photos:3", "room_label", "photos:1", "room_label", "photos:1"]
+    facts = result["facts"]
+    assert facts["dates_missing"] and facts["availability_checked"] is False and "form_lines" not in facts
+    assert "to check availability" in result["note"] and "never say free" in result["note"].lower()
 
 
-def test_no_dates_and_the_guest_insists_gets_photos_and_a_short_reminder_note(pw):  # noqa: F811
+def test_no_dates_and_a_named_room_sends_only_that_rooms_photos(pw):  # noqa: F811
     place_only(pw)
-    result, items, _ = run(pw, "send_photos", {"kind": "default", "purpose": "see", "insist": True})
-    assert keys(items)[:2] == ["room_label", "photos:2"] and result["facts"]["dates_missing"]
-    assert "max 10 words" in result["note"] and "form_lines" not in result["facts"]
+    result, items, _ = run(pw, "send_photos", {"kind": "room_type", "room_type": "Family Suite", "purpose": "see"})
+    assert keys(items) == ["room_label", "photos:2"]  # no glimpses, no other room type
+    assert "Family Suite" in next(text for key, text, _ in items if key == "room_label")
+    assert result["facts"]["dates_missing"] and "form_lines" not in result["facts"]
+
+
+def test_no_dates_and_tents_asked_send_4_sample_tent_photos_and_no_other_stay(pw):  # noqa: F811
+    kanthalloor(pw)
+    p = pw.repo.get_property(pw.p2.id)
+    doc = packages.doc_of(p)
+    tent, aframe = packages.stay_for(doc, "Tent"), packages.stay_for(doc, "A-Frame")
+    tent["photos"] = [{"ref": ph.save_photo(PNG + b"tent" + bytes([i])), "caption": ""} for i in range(6)]
+    aframe["photos"] = [{"ref": ph.save_photo(PNG + b"aframe"), "caption": ""}]
+    pw.repo.save_property(replace(p, packages=doc))
+    Enquiry(place=p.id).save(pw.repo, GUEST)
+    result, items, _ = run(pw, "send_photos", {"kind": "room_type", "room_type": "tent stay", "purpose": "see"})
+    assert keys(items) == ["stay_label", "photos:4"]  # picked by photo id, in the dashboard's order
+    assert result["facts"]["stays"] == ["Tent"] and result["facts"]["dates_missing"]
 
 
 def test_dates_known_and_see_sends_photos_with_no_availability_check(pw):  # noqa: F811

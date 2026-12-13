@@ -32,6 +32,14 @@ def _clean(bot: Any, text: str) -> str:
     return " ".join(x.strip() for x in bot._no_amounts("\n".join(lines)).split("\n") if x.strip())
 
 
+def team_number(bot: Any, prop: Any) -> str:
+    """The one number the guest is given for this resort's team: the resort's own contact number (dashboard), else its
+    staff number. Never another resort's number, and never two numbers (live chat, 10 Dec 2026)."""
+    numbers = (prop.contact_numbers if prop is not None and prop.contact_numbers
+               else bot.staff_numbers(prop.id if prop is not None else None))
+    return display_phone(numbers[0]) if numbers else "the resort team"
+
+
 def _cancel_text(policy: list[dict]) -> str:
     rows = sorted(policy or [], key=lambda r: -int(r.get("days_before", 0)))
     parts = []
@@ -124,7 +132,7 @@ def _package_knowledge(bot: Any, p: Any) -> list[str]:
 def build_facts(bot: Any) -> str:
     out = bot._closed_facts()
     for p in bot._places():
-        numbers = ", ".join(display_phone(n) for n in p.contact_numbers) or "not set"
+        numbers = team_number(bot, p)
         out.append(f"PLACE '{bot._place_label(p)}' (property name {p.name})")
         if area := ", ".join(x for x in (p.address, p.city) if x):
             out.append(f"  Address / area: {area}")
@@ -152,7 +160,7 @@ def build_facts(bot: Any) -> str:
         if p.early_checkin_time and p.early_checkin_rate:
             out.append(f"  Early check-in (only if asked): from {bot._short_time(p.early_checkin_time)}; the "
                        "charge comes only from prepare_booking / create_booking.")
-        out.append(f"  Team's phone/WhatsApp numbers: {numbers}")
+        out.append(f"  Team's phone/WhatsApp number (the only one to give guests for this place): {numbers}")
         if topics := [a for a in (p.owner_answers or []) if a.get("topic") and a.get("text")]:
             out.append("  OWNER ANSWER topics (question on one of these, any language → owner_answer(topic)): "
                        + "; ".join(f"'{a['topic']}' (e.g. {a.get('examples') or a['topic']})" for a in topics))
