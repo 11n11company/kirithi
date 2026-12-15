@@ -516,7 +516,7 @@ def _block(lines: list[str], title: str, items: list[str]) -> None:
 
 def package_text(pkg: dict[str, Any]) -> str:
     """What the guest reads about a package: description, itinerary, food and inclusions (the owner's own words)."""
-    lines = [_title(pkg), "", strip_rate_lines(pkg["description"])]  # as the guest gets it: no price lines
+    lines = [_title(pkg), "", pkg["description"]]
     if pkg["itinerary"]:
         lines += ["", "*Itinerary*"]
         for n, day in enumerate(pkg["itinerary"], 1):
@@ -531,21 +531,10 @@ def package_text(pkg: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-_RATE_WORDS = re.compile(r"(?i)(package\s+rate|/\s*person|per\s+person)")
-
-
-def strip_rate_lines(text: str) -> str:
-    """The owner's header without its per-person rate lines (e.g. "<stay> - ₹<rate>/Person", "Package Rate - ₹<rate>/Person").
-    A rate lives only in its own stored field (the stay's rate in the package), never in the package text. Every other
-    line is kept as written. The Jeep line (₹ per jeep) is not a per-person rate and stays."""
-    kept = [ln for ln in str(text or "").split("\n") if not (("₹" in ln or "Rs." in ln) and _RATE_WORDS.search(ln))]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
-
-
 def header_text(pkg: dict[str, Any]) -> str:
-    """Package header and inclusions block (flow step 6a): the owner's words as stored, no itinerary and no food, and no
-    rate lines (the rates are sent by the price answer, from their own fields)."""
-    lines = [_title(pkg), "", strip_rate_lines(pkg["description"])]
+    """Package header and inclusions block (flow step 6a): the owner's description exactly as written, price lines
+    included (owner, 2026-12-16: the box says "sent to guests as written"); no itinerary and no food."""
+    lines = [_title(pkg), "", pkg["description"]]
     _block(lines, "Included", pkg["inclusions"])
     _block(lines, "Not included", pkg["exclusions"])
     _block(lines, "Conditions", pkg["conditions"])
@@ -843,9 +832,9 @@ def apply_all(doc: dict[str, Any], tree: dict[str, Any], usable_ref: Any = None)
         pkg.update(name=name, rates=rates, itinerary=itinerary,
                    nights=_check(errors, f"{label}: nights", lambda: _required(row, "nights", 1, MAX_NIGHTS)),
                    advance_pct=_check(errors, f"{label}: advance", lambda: _opt(row, "advance_pct", 1, 100)),
-                   # kept exactly as typed (live 2026-12-15: price lines and text past 2,000 characters were dropped
-                   # silently, so "All changes saved" showed but the edit was gone). Price lines are never sent: the
-                   # guest message strips them (header_text) and the AI's facts drop rupee amounts.
+                   # kept and sent exactly as typed, price lines included (live 2026-12-15/16: price lines and text
+                   # past 2,000 characters were dropped silently, so "All changes saved" showed but the edit was gone).
+                   # The AI's facts still drop rupee amounts: it quotes only the rate boxes.
                    description=_long_text(errors, row, label, "description", DESCRIPTION_MAX),
                    food=_text(row, "food", 1000) if "food" in row else pkg.get("food", ""),
                    inclusions=_lines(row, "inclusions") if "inclusions" in row else pkg.get("inclusions", []),

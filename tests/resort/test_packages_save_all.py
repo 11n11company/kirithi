@@ -213,8 +213,8 @@ def test_the_property_form_asks_for_every_field_its_save_requires(env):
 
 def test_the_package_description_is_saved_exactly_as_typed(env):
     """Live 2026-12-15: "All changes saved" showed but the edit was gone: price lines and text past 2,000 characters were
-    dropped silently. The text is kept as typed (price lines are only left out of what guests get); a text past the
-    limit is refused with the reason."""
+    dropped silently. The text is kept and sent as typed, price lines included; a text past the limit is refused with
+    the reason."""
     global PROP
     repo, client, token, prop = env
     PROP = prop.id
@@ -223,6 +223,6 @@ def test_the_package_description_is_saved_exactly_as_typed(env):
     assert resp.json()["ok"] is True
     saved = repo.get_property(prop.id).packages["packages"][0]
     assert saved["description"] == text
-    assert "₹1,500" not in P.header_text(saved)  # never sent to guests
+    assert "Tent - ₹1,500/Person" in P.header_text(saved)  # sent to guests as written (owner, 2026-12-16)
     resp = save(client, token, 4, replace_pair(editor_pairs(), "pk[PK-one][description]", "y" * 3501))
     assert resp.status_code == 422 and "too long" in " ".join(resp.json()["errors"])
