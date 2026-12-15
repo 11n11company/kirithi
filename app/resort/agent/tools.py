@@ -1432,7 +1432,7 @@ class AgentTools:
         said = str(args.get("stay_type") or "").strip()
         stay = packages.stay_for(doc, said or cur.stay_type or "")
         names = [s["name"] for s in packages.enabled_stays(doc)]
-        if not names:  # no stay type is switched on in the owner's package set: never ask 'Which stay would you like: ?'
+        if not names:  # no stay type is switched on in the owner's package set: never ask 'Which one do you prefer ?' with no stay
             enq.stay_type, enq.package_confirmed = None, False
             package_booking.alert(bot, prop, "No stay type is switched on for the packages, so the guest could not be asked "
                                              "which stay they want. Switch one on (Active) in the package editor.")
