@@ -174,7 +174,7 @@ TOOL_SCHEMAS = [
         {"type": "object", "properties": {"language": LANGUAGE_FIELD}}),
     ToolSpec(
         "get_price",
-        "Every question about price, rate, cost, total or advance (e.g. 'cost of the cottage'). Answers for the stay "
+        "Every question about price, rate, cost, total, advance or the extra bed cost (e.g. 'cost of the cottage'). Answers for the stay "
         "already given (or on the open link): the amounts come back in facts. No stay known yet: it returns what is "
         "missing (form_reason price). A price question NEVER goes to the team: always this tool (a big group gets the "
         "price of the rooms that are free; new dates after a paid booking → update_enquiry first, then this).",
@@ -497,6 +497,38 @@ PHOTO_PROBLEMS = {
     "room_not_free": lambda room: {"room_not_free_for_your_dates": room},
     "other_free": lambda room: {"also_free_for_your_dates": room},
 }
+
+
+def package_bookings_of(bot: Any, phone: str, limit: int = 5) -> list[dict[str, Any]]:
+    """This chat's per-person package bookings (Kanthalloor), newest first, as facts for the AI (live bug 2026-12-15:
+    after a paid package the AI saw no booking, so 'when to come there' started a new one). No booking id, no link.
+    Failed bookings and holds whose time ran out are left out."""
+    now, today = bot.clock.now(), bot._today()
+    rows = []
+    found = [pb for prop in bot.repo.list_properties(active_only=False)
+             for pb in bot.repo.list_package_bookings(prop.id) if pb.get("phone") == phone]
+    for pb in sorted(found, key=lambda p: p.get("created_at") or "", reverse=True):
+        status = pb.get("status", "")
+        live_hold = status == "hold" and bool(pb.get("hold_expires_at")) \
+            and datetime.fromisoformat(pb["hold_expires_at"]) > now
+        if status in ("failed", "expired") or (status == "hold" and not live_hold):
+            continue
+        prop = bot.repo.get_property(pb["property_id"])
+        ci, co = date.fromisoformat(pb["check_in"]), date.fromisoformat(pb["check_out"])
+        paid = int(pb.get("paid_amount") or 0)
+        row: dict[str, Any] = {
+            "place": bot._place_label(prop) if prop else "", "package": pb.get("package_name", ""),
+            "stay": pb.get("stay_name", ""), "check_in": ci.isoformat(), "check_out": co.isoformat(),
+            "adults": pb.get("adults"),
+            "status": "ON HOLD, waiting for payment" if status == "hold" else status_name(status, "en"),
+            "when": "upcoming" if ci >= today else ("in progress" if co > today else "past"),
+            "total": pb.get("total"), "paid": paid}
+        if status == "paid":
+            row["balance_at_property"] = int(pb.get("total") or 0) - paid
+        rows.append(row)
+        if len(rows) == limit:
+            break
+    return rows
 
 
 class AgentTools:
@@ -1215,6 +1247,8 @@ class AgentTools:
                  "extra_bed_question": pending, "early_checkin": early, "price": price}
         if threes:
             facts["extra_beds_max"] = threes
+        if prop.extra_bed_rate and (threes or facts["extra_beds"]):  # 'extra bed cost?' is answered from this
+            facts["extra_bed_per_night"] = prop.extra_bed_rate
         if pending and not ask_now:  # asked before for this layout: the AI must not ask again
             facts["extra_bed_question_already_asked"] = True
         last = (cur.checked or {}).get("key", "").split("|")
@@ -2054,11 +2088,14 @@ class AgentTools:
                  "nights": (co - ci).days, "price": price}
         if priced_for:
             facts["priced_for_free_rooms"] = priced_for
+        if prop.extra_bed_rate:  # live 2026-12-15: 'extra bed cost?' got "the charge isn't shown yet"
+            facts["extra_bed_per_night"] = prop.extra_bed_rate
         # owner, 2026-11-26: the price goes as CODE's structured block, its own message; the AI never rewrites it
         self.out.text("price", self._price_block(prop, parts, ci, co, price, per_night=bool(args.get("per_night"))))
         facts["price_block_sent"] = True
         note = ("Only a price answer: nothing is booked or changed. The price block went by itself as its own message: "
-                "never repeat or rewrite the amounts; reply() only for anything else the guest asked (or nothing).")
+                "never repeat or rewrite the amounts; reply() only for anything else the guest asked (or nothing). "
+                "Asked about the extra bed cost: say extra_bed_per_night is per extra bed per night.")
         if priced_for.get("adults_left"):
             note += (f" The block is for the {priced_for['rooms']} free rooms ({priced_for['adults']} people), not the "
                      f"whole group: say that in one short line.")
@@ -2541,6 +2578,7 @@ class AgentTools:
             if b.status == "paid" and b.check_in >= today and (terms := cancellation_terms(prop, b, today)):
                 row["if_cancelled_today"] = terms  # the owner's policy, worked out in code
             rows.append(row)
+        rows += package_bookings_of(bot, self.phone)  # per-person packages (Kanthalloor) are bookings too
         facts = {"bookings": rows} if rows else {"bookings": [], "info": "this guest has no booking yet"}
         return self._result(True, facts, start, enq,
                             "Read only. Say only what was asked. A cancellation: state only the charge in if_cancelled_today "

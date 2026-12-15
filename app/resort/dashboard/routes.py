@@ -248,6 +248,10 @@ def bookings_list(request: Request, auth: Auth = Depends(require_user)):
     params = dict(request.query_params)
     if "property_id" not in params and (scope := current_property(request, auth)):
         params["property_id"] = scope  # the sidebar switcher is the default filter
+    if not any(k != "property_id" for k in request.query_params):
+        # owner, 2026-12-15: the plain page opens on Confirmed. Any filter in the link (a calendar day, a payment method,
+        # a category) shows every status as before; the All tab sends status= (empty).
+        params["status"] = "paid"
     items = _filtered_bookings(repo, auth, params)
     props, rooms = _names(repo)
     # the tabs count everything the other filters let through, whatever the status (owner's reference, 2026-11-18)
@@ -1010,7 +1014,8 @@ async def delete_all_bookings(request: Request, auth: Auth = Depends(require_own
 CLEAR_ALL_PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Delete all bookings</title><body style="font-family:system-ui;max-width:520px;margin:40px auto;padding:0 16px">
 <h2>Delete ALL bookings and ALL leads</h2>
-<p>Every booking (with its payments, charges, refunds and ID proofs) and every lead is deleted. This cannot be undone.
+<p>Every booking (with its payments, charges, refunds and ID proofs), every package booking (Kanthalloor) and every lead
+is deleted. This cannot be undone.
 Chats, guests, rooms, photos and settings stay.</p>
 <form method="post"><label>Type DELETE to confirm<br><input name="confirm" autocomplete="off"
 style="font-size:18px;padding:6px;margin:8px 0"></label><br>
@@ -1026,14 +1031,15 @@ def clear_all_page(request: Request, auth: Auth = Depends(require_owner)):
 
 @router.post("/clear-all")
 async def clear_all(request: Request, auth: Auth = Depends(require_owner)):
-    """Owner only: delete every booking (with payments, charges, refunds, ID proofs) and every lead. Needs DELETE."""
+    """Owner only: delete every booking (with payments, charges, refunds, ID proofs), every package booking (with the
+    companion records that point at one) and every lead. Needs DELETE."""
     from app.resort import leads
     f = await request.form()
     if str(f.get("confirm", "")).strip() != "DELETE":
         return Response(CLEAR_ALL_PAGE.format(result="<p style='color:#b00020'>Nothing deleted: type DELETE.</p>"),
                         media_type="text/html", status_code=400)
     repo = get_repo()
-    counts = repo.clear_bookings()
+    counts = {**repo.clear_bookings(), **repo.clear_package_bookings()}
     leads._ensure(repo)
     with repo._tx() as db:
         counts["leads"] = db.execute("SELECT COUNT(*) FROM leads").fetchone()[0]

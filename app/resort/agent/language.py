@@ -1,7 +1,10 @@
 """The reply language of one turn (live bug 2026-11-25: an English guest got the owner's texts in Manglish).
 
-The AI judges the language of the guest's LATEST message and passes it as `language` on every tool call. Code never
-reads the guest's words for it. The language of each turn is stored per conversation in the guest's state (key
+The AI judges the language of the guest's LATEST message and passes it as `language` on every tool call. One exception
+(live bug 2026-12-15, after many like it: "remove bed, i will adjust" got the owner's texts in Manglish because the AI
+passed manglish): when the guest's message itself clearly shows English or Manglish (chat.latin_style gives the same
+answer whatever came before), that wins over the AI's en / manglish. A message with no clear sign ('ok', 'yes', a
+name, a place, numbers) leaves the AI's choice; tanglish / hinglish are never overruled. The language of each turn is stored per conversation in the guest's state (key
 `agent_lang`):
 
     {"conv": <when this conversation started>, "style": <the last turn's language>, "lock": <a language the guest asked
@@ -36,22 +39,32 @@ class TurnLanguage:
     base: str = DEFAULT  # the fallback for this turn: the last turn's language in this conversation, else "en"
     lock: str | None = None  # the language the guest asked for in this conversation
     said: str = ""  # the latest valid language the AI passed this turn
+    guest_text: str = ""  # the guest's latest message: a clear English / Manglish message overrules the AI's en / manglish
 
     @property
     def now(self) -> str:
         """The language of this turn: the lock, else what the AI passed this turn, else the fallback."""
-        return self.lock or self.said or self.base
+        return self.lock or self.said or clear_style(self.guest_text, self.base)
 
     def take(self, value: Any) -> str:
         """One tool call's `language`: remembered when valid; returns the language that call must use."""
         if said := valid(value):
-            self.said = said
+            self.said = clear_style(self.guest_text, said)
         return self.now
 
     def set_lock(self, value: Any) -> str:
         if said := valid(value):
             self.lock = said
         return self.now
+
+
+def clear_style(text: str, said: str) -> str:
+    """`said` (the AI's en / manglish), or the other one when the guest's message clearly is that language."""
+    if said not in ("en", "manglish") or not text.strip():
+        return said
+    from app.resort.chat import latin_style  # the old bot's tested word lists (import here: no cycle at load time)
+    shown = latin_style(text, previous="en")
+    return shown if shown == latin_style(text, previous="manglish") else said
 
 
 def load(bot: Any, phone: str, conv: str) -> TurnLanguage:

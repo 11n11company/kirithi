@@ -22,7 +22,9 @@ def style(w) -> str:
 
 
 def manglish_chat(w):
-    go(w, ASK, tool("update_enquiry", **STAY, language="manglish"), reply(""), live=True)
+    # a real Manglish message: an English one ("... to ... persons") now gets English whatever the AI passes
+    go(w, "Alleppey 10 nov muthal 12 nov vare 2 per", tool("update_enquiry", **STAY, language="manglish"), reply(""),
+       live=True)
     w.clock.advance(minutes=1)
 
 

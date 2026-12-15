@@ -33,7 +33,7 @@ def test_package_and_room_bookings_share_one_list_and_categories_filter_them(env
     repo.save_package_booking(_package(p2, guest="Ravi"))
 
     client, _ = login(app)
-    everything = client.get(f"{BASE}/bookings").text
+    everything = client.get(f"{BASE}/bookings?status=").text  # the All tab (the plain page opens on Confirmed)
     assert "Ravi" in everything and PHONE in everything  # the package booking is in the main list
     assert "2 Nights / 3 Days" in everything and "Asha" in everything  # room booking and package booking side by side
 
