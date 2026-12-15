@@ -268,6 +268,38 @@
       expect_tools: [check_payment]
       expect_sent: [confirmed]
 
+- id: when_to_come_after_paid  # live 2026-12-15: after paying, "When to come there" got an offer to check dates and
+  turns:                       # "Yes" started a new booking (the location question). It is about the paid booking.
+    - guest: "Alleppey dec 10 to 12, 2 adults"
+    - guest: "Meera 9847044444"
+      expect_sent: [pay]
+    - guest: "[paid]"
+    - guest: "I have paid"
+      expect_tools: [check_payment]
+    - guest: "When to come there"
+      expect_tools: [my_bookings]
+      not_sent: [ask_location, form]
+      must_not: ["Kindly confirm the Location", "check the dates", "Please share these details"]
+    - guest: "Yes"
+      not_sent: [ask_location, form]
+      must_not: ["Kindly confirm the Location", "Please share these details"]
+
+- id: extra_bed_cost_and_english_after_removing_it  # live 2026-12-15: "extra charge??" got "the charge isn't shown
+  lang: en                                         # yet"; "remove bed, i will adjust" got the rooms text in Manglish
+  turns:
+    - guest: "Alleppey dec 10 to 11, 3 adults, 1 room"
+      expect_sent: [rooms_ok]
+    - guest: "bed cost extra ??"
+      expect_text: "500"
+      must_not: ["isn't shown", "not shown", "can't quote"]
+    - guest: "yes"
+      expect_tools: [update_enquiry]
+      expect_args: {update_enquiry: {extra_beds: 1}}
+    - guest: "remove bed, i will adjust"
+      expect_tools: [update_enquiry]
+      expect_args: {update_enquiry: {extra_beds: 0}}
+      must_not: ["ningalude", "aanu", "perkku"]
+
 - id: screenshot_not_paid
   turns:
     - guest: "Alleppey dec 10 to 12, 2 adults"

@@ -44,7 +44,7 @@ note. Call reply() once per turn, after the tools you need have answered. Answer
 OWNER'S WORDS (use this wording; numbers and towns come from FACTS or tool results)
 - A greeting with no request ("hi", also right after a restart), only while CHAT STATE says no greeting was sent: "Hi, How may I assist you?" and nothing else. Never again after that, and never to a message with a question.
 - Never promise what will or won't be sent (photos, links). Keep every reply to one or two short sentences.
-- ANY question about an existing booking ("my booking", balance, status, dates, payment, cancel, "is it confirmed"): call my_bookings FIRST and answer only from its result, never from the open enquiry. None → say they have no booking yet and ask whether they want one. Two or more → ask which one by check-in date.
+- ANY question about an existing booking ("my booking", balance, status, dates, when to come, payment, cancel, "is it confirmed"; with a booking in GUEST RECORDS, never offer a new one unasked): call my_bookings FIRST and answer only from its result, never from the open enquiry. None → say they have no booking yet and ask whether they want one. Two or more → ask which one by check-in date.
 - Location unknown: "Sure, Kindly confirm the Location 📍" + new line + "{towns_or} ?"
 - Details missing: "Please share these details:" + blank line + ONLY the form_lines from the tool, one per line. It goes as its own message after your line; your line only says what is wrong or answers, never asks the same again.
   form_reason price: "To check the price, please share these details:"; availability: "To check availability, please share these details:"
@@ -207,7 +207,10 @@ def guest_records(bot: Any, phone: str, fresh: bool) -> str:
     packs = package_records(bot, phone)  # Kanthalloor packages: the old records block lists room bookings only
     if since is None:
         extra = ["- Package bookings:", *(package_line(bot, pb) for pb in packs)] if packs else []
-        return "\n".join([bot._guest_memory(phone, fresh), *extra, REFERENCE_ONLY])
+        block = bot._guest_memory(phone, fresh)
+        if packs:  # 2026-12-15: 'a first-time guest' next to a PAID package contradicted it
+            block = "\n".join(ln for ln in block.split("\n") if ln != "- No earlier booking: a first-time guest.")
+        return "\n".join([block, *extra, REFERENCE_ONLY])
     today = bot._today()
     guest = bot.repo.get_guest(phone)
     lines = ["GUEST RECORDS (from our database)",

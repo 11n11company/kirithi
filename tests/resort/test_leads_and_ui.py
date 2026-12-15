@@ -213,3 +213,29 @@ def test_owner_changes_the_advance_before_payment_and_the_guest_gets_a_new_link(
     assert "Change advance" in client.get(f"{BASE}/bookings/{b.id}").text
     post(client, token, f"/bookings/{b.id}/action", action="set_advance", advance="1000")
     assert seen == {"advance": 1000, "by": "owner@x.com"}
+
+
+def test_clear_all_page_also_deletes_package_bookings(env):
+    """The owner's 'delete all bookings' page removes Kanthalloor package bookings too (2026-12-15: they stayed)."""
+    repo, app, (p1, p2, rt1, _) = env
+    make(repo, p1, rt1, status="paid")
+    repo.save_package_booking({"id": "PB-1", "property_id": p2.id, "phone": PHONE, "stay_id": "tent", "status": "paid",
+                               "check_in": "2026-12-20", "check_out": "2026-12-21"})
+    repo.set_state(PHONE, {"agent_companion": {"package_booking_id": "PB-1", "adults": 1}})
+    client, _ = login(app)
+    page = client.post(f"{BASE}/clear-all", data={"confirm": "DELETE"}).text
+    assert "Deleted." in page and "package_bookings: 1" in page
+    assert repo.list_package_bookings(p2.id) == [] and repo.list_bookings() == []
+    assert "agent_companion" not in repo.get_state(PHONE)
+
+
+def test_bookings_page_opens_on_confirmed(env):
+    """Owner, 2026-12-15: the Bookings page opens on the Confirmed tab; the All tab still shows every booking."""
+    repo, app, (p1, _, rt1, _) = env
+    make(repo, p1, rt1, status="paid")
+    make(repo, p1, rt1, status="cancelled", paid=0, day=20)
+    client, _ = login(app)
+    first = client.get(f"{BASE}/bookings").text
+    assert 'class="on">Confirmed' in first and "1 booking<" in first
+    every = client.get(f"{BASE}/bookings", params={"status": "all"}).text
+    assert "2 bookings" in every

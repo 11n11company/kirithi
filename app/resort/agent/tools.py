@@ -174,7 +174,7 @@ TOOL_SCHEMAS = [
         {"type": "object", "properties": {"language": LANGUAGE_FIELD}}),
     ToolSpec(
         "get_price",
-        "Every question about price, rate, cost, total or advance (e.g. 'cost of the cottage'). Answers for the stay "
+        "Every question about price, rate, cost, total, advance or the extra bed cost (e.g. 'cost of the cottage'). Answers for the stay "
         "already given (or on the open link): the amounts come back in facts. No stay known yet: it returns what is "
         "missing (form_reason price). A price question NEVER goes to the team: always this tool (a big group gets the "
         "price of the rooms that are free; new dates after a paid booking → update_enquiry first, then this).",
@@ -1241,6 +1241,8 @@ class AgentTools:
                  "extra_bed_question": pending, "early_checkin": early, "price": price}
         if threes:
             facts["extra_beds_max"] = threes
+        if prop.extra_bed_rate and (threes or facts["extra_beds"]):  # 'extra bed cost?' is answered from this
+            facts["extra_bed_per_night"] = prop.extra_bed_rate
         if pending and not ask_now:  # asked before for this layout: the AI must not ask again
             facts["extra_bed_question_already_asked"] = True
         last = (cur.checked or {}).get("key", "").split("|")
@@ -2087,11 +2089,14 @@ class AgentTools:
                  "nights": (co - ci).days, "price": price}
         if priced_for:
             facts["priced_for_free_rooms"] = priced_for
+        if prop.extra_bed_rate:  # live 2026-12-15: 'extra bed cost?' got "the charge isn't shown yet"
+            facts["extra_bed_per_night"] = prop.extra_bed_rate
         # owner, 2026-11-26: the price goes as CODE's structured block, its own message; the AI never rewrites it
         self.out.text("price", self._price_block(prop, parts, ci, co, price, per_night=bool(args.get("per_night"))))
         facts["price_block_sent"] = True
         note = ("Only a price answer: nothing is booked or changed. The price block went by itself as its own message: "
-                "never repeat or rewrite the amounts; reply() only for anything else the guest asked (or nothing).")
+                "never repeat or rewrite the amounts; reply() only for anything else the guest asked (or nothing). "
+                "Asked about the extra bed cost: say extra_bed_per_night is per extra bed per night.")
         if priced_for.get("adults_left"):
             note += (f" The block is for the {priced_for['rooms']} free rooms ({priced_for['adults']} people), not the "
                      f"whole group: say that in one short line.")
