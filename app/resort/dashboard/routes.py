@@ -1126,7 +1126,7 @@ def _settings_gaps(p: Property) -> list[str]:
         out.append("GST (%) is not saved: no price or payment link can be made until it is.")
     if not p.invoice_prefix:
         out.append("The invoice prefix is not saved: invoices cannot be issued until it is.")
-    if p.pricing_basis not in ("room", "person"):
+    if p.pricing != PER_PERSON and p.pricing_basis not in ("room", "person"):  # packages are priced per person
         out.append("The charge is not saved: choose per room or per adult. Nothing can be priced until it is.")
     if p.advance_pct is None:
         out.append("The advance to pay online (%) is not saved: no payment link can be made for any room until it is.")

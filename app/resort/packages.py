@@ -52,6 +52,17 @@ def _text(form: Any, key: str, limit: int = 400) -> str:
     return str(form.get(key, "") or "").strip()[:limit]
 
 
+DESCRIPTION_MAX = 3500  # a package description fits one WhatsApp message (4,096 characters) with the package title
+
+
+def _long_text(errors: list[str], form: Any, label: str, key: str, limit: int) -> str:
+    """The owner's text as typed. Longer than `limit` refuses the save with the reason: never cut without a word."""
+    text = str(form.get(key, "") or "").strip()
+    if len(text) > limit:
+        errors.append(f"{label}: the {key} is too long ({len(text):,} characters; the most is {limit:,}).")
+    return text
+
+
 def _lines(form: Any, key: str, limit: int = 20) -> list[str]:
     return [s.strip()[:300] for s in str(form.get(key, "") or "").splitlines() if s.strip()][:limit]
 
@@ -505,7 +516,7 @@ def _block(lines: list[str], title: str, items: list[str]) -> None:
 
 def package_text(pkg: dict[str, Any]) -> str:
     """What the guest reads about a package: description, itinerary, food and inclusions (the owner's own words)."""
-    lines = [_title(pkg), "", pkg["description"]]
+    lines = [_title(pkg), "", strip_rate_lines(pkg["description"])]  # as the guest gets it: no price lines
     if pkg["itinerary"]:
         lines += ["", "*Itinerary*"]
         for n, day in enumerate(pkg["itinerary"], 1):
@@ -786,7 +797,10 @@ def apply_all(doc: dict[str, Any], tree: dict[str, Any], usable_ref: Any = None)
             _check(errors, f"{name or 'Stay type'}: maximum adults", lambda: _opt(row, "max_adults", 1, 100))
         if lo is not None and hi is not None and hi < lo:
             errors.append(f"{name or 'Stay type'}: maximum adults cannot be less than the minimum.")
-        stay.update(name=name, kind=_text(row, "kind", 40), description=_text(row, "description", 2000),
+        # the editor has no type or description box (description optional, 2026-12-06): kept as saved when not sent,
+        # never wiped by Save All (live 2026-12-15)
+        stay.update(name=name, kind=_text(row, "kind", 40) if "kind" in row else stay.get("kind", ""),
+                    description=_text(row, "description", 2000) if "description" in row else stay.get("description", ""),
                     units=_check(errors, f"{name or 'Stay type'}: units", lambda: _opt(row, "units", 0, 10_000)),
                     min_adults=lo, max_adults=hi,
                     max_children=_check(errors, f"{name or 'Stay type'}: maximum children",
@@ -829,7 +843,10 @@ def apply_all(doc: dict[str, Any], tree: dict[str, Any], usable_ref: Any = None)
         pkg.update(name=name, rates=rates, itinerary=itinerary,
                    nights=_check(errors, f"{label}: nights", lambda: _required(row, "nights", 1, MAX_NIGHTS)),
                    advance_pct=_check(errors, f"{label}: advance", lambda: _opt(row, "advance_pct", 1, 100)),
-                   description=strip_rate_lines(_text(row, "description", 2000)),
+                   # kept exactly as typed (live 2026-12-15: price lines and text past 2,000 characters were dropped
+                   # silently, so "All changes saved" showed but the edit was gone). Price lines are never sent: the
+                   # guest message strips them (header_text) and the AI's facts drop rupee amounts.
+                   description=_long_text(errors, row, label, "description", DESCRIPTION_MAX),
                    food=_text(row, "food", 1000) if "food" in row else pkg.get("food", ""),
                    inclusions=_lines(row, "inclusions") if "inclusions" in row else pkg.get("inclusions", []),
                    exclusions=_lines(row, "exclusions") if "exclusions" in row else pkg.get("exclusions", []),

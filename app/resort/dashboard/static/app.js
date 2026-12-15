@@ -5,7 +5,12 @@
     var m = t.dataset.msg, err = m.charAt(0) === '!';
     t.textContent = err ? m.slice(1) : m;
     t.className = 'toast show' + (err ? ' err' : '');
-    setTimeout(function () { t.className = 'toast' + (err ? ' err' : ''); }, 3500);
+    if (err) {  // an error stays until it is tapped: a refused save is never missed
+      t.title = 'Tap to close';
+      t.addEventListener('click', function () { t.className = 'toast err'; });
+    } else {
+      setTimeout(function () { t.className = 'toast'; }, 3500);
+    }
     if (history.replaceState) {
       var u = new URL(location.href); u.searchParams.delete('toast'); history.replaceState(null, '', u);
     }
