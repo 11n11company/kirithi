@@ -79,13 +79,13 @@ html body .content>.crumbs{display:none}
 html body .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--btn-h);padding:0 12px;border-radius:8px;
   border:1px solid transparent;background:var(--g100);color:var(--ink);font:500 14px/1 Inter,sans-serif;box-shadow:none;white-space:nowrap;
   cursor:pointer;transition:background .12s}
-html body .btn:hover{background:var(--g200);text-decoration:none}
+html body .btn:hover{background:var(--g200);color:var(--ink);border-color:transparent;filter:none;opacity:1;text-decoration:none}
 html body .btn .ic{width:15px;height:15px}
 html body .btn.primary{background:var(--g900);border-color:var(--g900);color:#fff}
-html body .btn.primary:hover{background:var(--g800);filter:none;transform:none}
-html body .btn.outline{background:var(--card);border-color:var(--line-2)}html body .btn.outline:hover{background:var(--g50)}
-html body .btn.danger{background:var(--red-soft);color:var(--red);border-color:transparent}html body .btn.danger:hover{background:#ffe1e1}
-html body .btn.ghost{background:transparent;color:var(--ink-2)}html body .btn.ghost:hover{background:var(--g100)}
+html body .btn.primary:hover{background:var(--g800);border-color:var(--g800);color:#fff;filter:none;opacity:1;transform:none}
+html body .btn.outline{background:var(--card);border-color:var(--line-2)}html body .btn.outline:hover{background:var(--g50);border-color:var(--line-2);color:var(--ink)}
+html body .btn.danger{background:var(--red-soft);color:var(--red);border-color:transparent}html body .btn.danger:hover{background:#ffe1e1;color:var(--red);border-color:transparent;filter:none}
+html body .btn.ghost{background:transparent;color:var(--ink-2)}html body .btn.ghost:hover{background:var(--g100);color:var(--ink)}
 html body .btn.sm{height:28px;padding:0 10px;font-size:13px;border-radius:7px}
 html body .btn.block{width:100%;height:36px}
 html body .btn.dark{background:var(--g900);color:#fff;border-color:var(--g900)}
