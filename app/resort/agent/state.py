@@ -22,10 +22,11 @@ NEXT_STEPS = ("ask_location", "ask_details", "ask_rooms", "check", "ask_extra_be
               "ask_stay", "confirm_stay", "package_sent")
 
 _NEXT_TEXT = {
-    "ask_stay": "per-person package: the package is shown (by code); ask which stay the guest wants, A-Frame or Tent "
-                "(code sends the question); pass the choice to update_enquiry as stay_type",
-    "confirm_stay": "the stay and the summary are shown (by code): never ask for a yes or to confirm; only the name and "
-                    "mobile number are asked; once given, call confirm_package (it sends the payment link)",
+    "ask_stay": "per-person package: the package is shown (by code); code sends the stay question (only the stays free "
+                "for these dates); pass the guest's choice to update_enquiry as stay_type",
+    "confirm_stay": "the stay is chosen and the name / mobile ask was sent (by code): never ask for a yes or to confirm "
+                    "and say no amount; once the name and mobile number are given, call confirm_package (it sends the "
+                    "glimpse of the enquiry and the payment link)",
     "package_sent": "the guest confirmed the package: the team has the request and will contact them; do not quote a "
                     "payment link or an amount",
     "ask_location": "the resort is not known: ask the location",
@@ -73,8 +74,11 @@ class Enquiry:
     dates_passed: bool = False  # the saved dates were in the past when the guest came back
     per_person: bool = False  # the resort is priced per person (packages): no rooms are asked or checked
     stay_type: str | None = None  # per-person resorts: the stay id the guest chose (A-Frame / Tent)
+    # per-person resorts (owner, 2026-12-15): the one free stay code offered because the other is full; it goes ahead
+    # only when the guest agrees (the AI passes it as stay_type)
+    stay_offered: str | None = None
     package_shown: str | None = None  # per-person resorts: the package id whose details were sent in this enquiry
-    package_confirmed: bool = False  # per-person resorts: the guest said yes to the summary (team alerted)
+    package_confirmed: bool = False  # per-person resorts: the glimpse and the payment link were sent (team alerted)
     package_booking_id: str | None = None  # per-person resorts: the package booking made for this enquiry (PB-...)
     bbq_kg: int = 0  # per-person resorts: BBQ kilos the guest asked for (0 = none, never added by code)
     asked: dict[str, int] = field(default_factory=dict)  # field -> how many times code asked for it (e.g. {"stay": 1})
@@ -188,6 +192,10 @@ class Enquiry:
             lines.append("payment link: " + ("open, not paid" if self.link_open else "none open (expired or not made)"))
         if self.missing:
             lines.append("still needed: " + ", ".join(m.replace("_", "-") for m in self.missing))
+        if self.per_person and self.stay_offered and not self.stay_type:
+            lines.append(f"stay offered by code: {self.stay_offered} (the other stay is full for these dates). The guest "
+                         f"agrees (yes / ok / fine) -> update_enquiry(stay_type='{self.stay_offered}'); a no -> offer "
+                         "other dates in one short line")
         lines.append(f"next step: {_NEXT_TEXT[self.next_step]}")
         return "\n".join(lines)
 
@@ -208,7 +216,8 @@ class Enquiry:
                 "bed_asked_for": self.bed_asked_for, "bed_answered_for": self.bed_answered_for,
                 "contact": self.contact, "started": self.started, "told": self.told,
                 "checked_at": self.checked_at, "saved_on": self.saved_on, "dates_passed": self.dates_passed,
-                "per_person": self.per_person, "stay_type": self.stay_type, "package_shown": self.package_shown,
+                "per_person": self.per_person, "stay_type": self.stay_type, "stay_offered": self.stay_offered,
+                "package_shown": self.package_shown,
                 "package_confirmed": self.package_confirmed,
                 "package_booking_id": self.package_booking_id, "bbq_kg": self.bbq_kg,
                 "asked": self.asked, "touched_at": self.touched_at, "closed_booking": self.closed_booking,
@@ -236,6 +245,7 @@ class Enquiry:
                    checked_at=d.get("checked_at") or None, saved_on=d.get("saved_on") or None,
                    dates_passed=bool(d.get("dates_passed")),
                    per_person=bool(d.get("per_person")), stay_type=d.get("stay_type") or None,
+                   stay_offered=d.get("stay_offered") or None,
                    package_shown=d.get("package_shown") or None,
                    package_confirmed=bool(d.get("package_confirmed")),
                    package_booking_id=d.get("package_booking_id") or None, bbq_kg=int(d.get("bbq_kg") or 0),

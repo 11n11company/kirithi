@@ -11,7 +11,7 @@ from app.resort.dashboard.deps import BASE
 from owner_settings import Property
 from test_bot import world  # noqa: F401  (fixture)
 from test_dashboard import env, login  # noqa: F401  (fixture)
-from test_kanthalloor_packages import call, prop, setup
+from test_kanthalloor_packages import call, contact, prop, setup
 
 
 def _ver(repo, p) -> str:
@@ -105,5 +105,7 @@ def test_5_a_dashboard_price_change_reaches_the_next_enquiry(world):
     res, sent = call(w, "update_enquiry", {"place": "Kanthalloor", "check_in": "2026-11-10", "check_out": "2026-11-12",
                                            "adults": 2, "stay_type": "Tent"},
                      said="Kanthalloor 10 nov to 12 nov 2 persons tent")
-    assert res["facts"]["total"] == 7200  # 3,600 per person (the package rate, all in) x 2 adults
-    assert any("3,600" in text for _, text, _ in sent)  # the summary the guest sees carries the saved rate
+    assert res["facts"]["stay"] == "Tent"
+    _, sent = contact(w)
+    glimpse = next(text for key, text, _ in sent if key == "pkg_summary")  # the glimpse the guest sees, with the link
+    assert "2 PAX x 3,600/Person = 7,200" in glimpse and "Total Cost - 7,200" in glimpse  # the saved rate x 2 adults

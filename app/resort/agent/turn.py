@@ -611,14 +611,16 @@ def step_line(bot: Any, phone: str, lang: str) -> str:
         st.setdefault("form_place", place)  # the enquiry's place, even when the chat state has none yet
         return bot.form_text(st, lang)
     if step in ("ask_stay", "confirm_stay"):  # per-person resorts: the open stay question, never the greeting
-        place = Enquiry.load(bot.repo, phone).place
-        prop = bot.repo.get_property(place) if place else None
+        enq = Enquiry.load(bot.repo, phone)
+        prop = bot.repo.get_property(enq.place) if enq.place else None
         names = [s["name"] for s in packages.enabled_stays(packages.doc_of(prop))] if prop is not None else []
         if not names:
             return ""
+        if step == "ask_stay" and enq.stay_offered:  # the other stay is full: only the free one is offered
+            return f"Would you like to go with {enq.stay_offered}?"
         if step == "ask_stay":  # the owner's question (2026-12-15)
             return f"Which one do you prefer ?\n{' or '.join(names)}"
-        return t("ask_contact", lang)  # after the price glimpse only the name and mobile are asked, never a 'yes'
+        return t("ask_contact", lang)  # after the stay pick only the name and mobile are asked, never a 'yes'
     if step == "ask_rooms":
         return t("ask_rooms", lang)
     if step == "ask_extra_bed":

@@ -1404,7 +1404,7 @@ def packages_page(property_id: str, request: Request, auth: Auth = Depends(requi
         ci = date.today() + timedelta(days=30)
         try:
             q = packages.quote(doc, p, pkg, chosen, max(1, min(adults, 20)), 0)
-            body = packages.summary_text(pkg, chosen, q, ci, ci + timedelta(days=pkg["nights"]), p.adult_min_age)
+            body = packages.summary_text(pkg, chosen, q, ci, ci + timedelta(days=pkg["nights"]))
         except packages.PackageError as exc:
             body = f"Not bookable yet: {exc}. The team is told when a guest asks."
         preview = {"text": "\n\n".join([packages.package_text(pkg), packages.stay_text(chosen), body]),

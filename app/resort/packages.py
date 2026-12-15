@@ -563,22 +563,34 @@ def stay_text(stay: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def summary_text(pkg: dict[str, Any], stay: dict[str, Any], q: dict[str, Any], check_in: date, check_out: date,
-                 adult_age: int) -> str:
-    """The enquiry summary. Every amount comes from quote(); the AI never adds one."""
-    lines = [
-        "Following are the details of your enquiry,", "",
-        f"Check in - {check_in:%d %b %Y}", f"Check out - {check_out:%d %b %Y}",
-        f"Duration - {_days(pkg['nights'])}",
-        f"{q['adults']} Adult{'s' if q['adults'] != 1 else ''} (above {adult_age} years)",
-        f"Package - {pkg['name']}", f"Stay - {stay['name']}", unit_line(stay["name"], q["unit_count"]),
-        f"Per person - {q['rate_pp']:,}", f"Package total - {q['subtotal']:,} ({q['adults']} x {q['rate_pp']:,})",
-    ]
+def _ordinal_date(d: date) -> str:
+    """19th Dec 26 (the room glimpse's date)."""
+    suffix = "th" if 10 <= d.day % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(d.day % 10, "th")
+    return f"{d.day}{suffix} {d:%b %y}"
+
+
+def summary_text(pkg: dict[str, Any], stay: dict[str, Any], q: dict[str, Any], check_in: date, check_out: date, *,
+                 mobile: str = "", guest_name: str = "", units: int | None = None) -> str:
+    """Owner, 2026-12-15: the per-head "glimpse of your enquiry", laid out like the room one (one fact per line). It goes
+    with the payment link once the name and mobile number are given; never a "reply to confirm". The stay type is in the
+    room type's place and the package in the meal plan's; the rate is per person for the whole package. Every amount
+    comes from quote() (or the booking made from it); the AI never adds one. `mobile` is shown as given."""
+    nights = (check_out - check_in).days
+    lines = ["Following are the glimpse of your enquiry,", ""]
+    if guest_name:
+        lines.append(f"Guest - {guest_name}")
+    if mobile:
+        lines.append(mobile)
+    lines += [f"Check in - {_ordinal_date(check_in)}", f"Check out - {_ordinal_date(check_out)}",
+              f"{nights} {'Night' if nights == 1 else 'Nights'}", f"{q['adults']} PAX",
+              unit_line(stay["name"], units or q["unit_count"]), f"*{stay['name']}*", f"*{pkg['name']}*",
+              f"{stay['name']} - {q['adults']} PAX x {q['rate_pp']:,}/Person = {q['subtotal']:,}"]
     if q["bbq_kg"]:
         lines.append(f"BBQ - {q['bbq_kg']} kg x {q['bbq_rate']:,}/kg = {q['bbq_amount']:,}")
-    lines += [f"Total - {q['total']:,}", f"Advance ({q['advance_pct']}%) - {q['advance']:,}",
-              f"Balance at check-in - {q['balance']:,}", "",
-              "Please reply to confirm, and we will send the payment link."]
+    lines.append(f"Total Cost - {q['total']:,}")
+    if q["total"] > q["advance"]:
+        lines += ["", "As a procedure you may need to pay an advance to block the room.", "", f"Pay - {q['advance']:,}",
+                  "", "Balance can be paid during the time of check in."]
     return "\n".join(lines)
 
 
