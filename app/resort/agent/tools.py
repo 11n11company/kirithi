@@ -163,8 +163,8 @@ TOOL_SCHEMAS = [
             "language": LANGUAGE_FIELD}}),
     ToolSpec(
         "confirm_package",
-        "Per-person resorts (next_step confirm_stay): the guest said yes to the summary. Pass their name and mobile "
-        "number as they gave them. Code holds the units, makes the payment link and sends it; reply in one short line.",
+        "Per-person resorts (next_step confirm_stay): the guest gave their name and mobile number after the summary (no "
+        "yes needed). Pass them as they gave them. Code holds the units, makes the payment link and sends it; reply in one short line.",
         {"type": "object", "properties": {"guest_name": {"type": "string"}, "mobile": {"type": "string"},
                                           "language": LANGUAGE_FIELD}, "required": ["language"]}),
     ToolSpec(
@@ -1532,8 +1532,9 @@ class AgentTools:
                            "advance": q["advance"], "balance": q["balance"], "bbq_kg": bbq_kg,
                            "adults": adults, "confirmed": enq.package_confirmed},
                     "The stay and the summary (dates, adults, package, stay, rate per person, total, advance, balance) were "
-                    "sent by code. Ask the guest to confirm in one short line; do not repeat the amounts. When they say yes "
-                    "(and you have their name and mobile number): confirm_package.")
+                    "sent by code. Never ask for a yes or to confirm, never repeat the amounts. Name and mobile number given "
+                    "-> confirm_package at once (it sends the payment link); not given -> ask only for them in one short "
+                    "line, unless code just asked (ask_contact in sent).")
 
     def _per_person_long(self, prop: Property, enq: Enquiry, doc: dict[str, Any], nights: int, done: Any,
                          ci: date, co: date, adults: int, args: dict[str, Any]) -> dict[str, Any]:

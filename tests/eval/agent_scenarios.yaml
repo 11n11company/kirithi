@@ -756,3 +756,14 @@
     - guest: "sent me"
       not_sent: [all_photos_sent]
       must_not: ["Number of rooms", "All the photos are sent above"]
+
+# owner, 2026-12-15: a per-person resort never asks for a "yes" to the summary ('or reply "yes" to confirm the booking
+# above'): only the name and mobile number, then confirm_package sends the payment link.
+- id: per_person_no_yes_step
+  lang: en
+  turns:
+    - guest: "Kanthalloor, 10 Dec to 12 Dec, 2 adults, tent"
+      expect_tools: [update_enquiry]
+      must_not: ['reply "yes"', "to confirm the booking"]
+    - guest: "Rahul 9847011111"
+      expect_tools: [confirm_package]
