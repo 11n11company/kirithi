@@ -24,8 +24,8 @@ NEXT_STEPS = ("ask_location", "ask_details", "ask_rooms", "check", "ask_extra_be
 _NEXT_TEXT = {
     "ask_stay": "per-person package: the package is shown (by code); ask which stay the guest wants, A-Frame or Tent "
                 "(code sends the question); pass the choice to update_enquiry as stay_type",
-    "confirm_stay": "the stay and the summary are shown (by code): ask the guest to confirm; when they say yes, call "
-                    "confirm_package",
+    "confirm_stay": "the stay and the summary are shown (by code): never ask for a yes or to confirm; only the name and "
+                    "mobile number are asked; once given, call confirm_package (it sends the payment link)",
     "package_sent": "the guest confirmed the package: the team has the request and will contact them; do not quote a "
                     "payment link or an amount",
     "ask_location": "the resort is not known: ask the location",

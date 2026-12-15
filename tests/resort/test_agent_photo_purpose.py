@@ -127,3 +127,29 @@ def test_a_stays_details_send_its_text_and_photos_with_its_rate_and_the_shared_i
     facts = result["facts"]
     assert facts["rate_per_person"] == {"Package 2N": 3800} and facts["package"] == "Package 2N"
     assert facts["itinerary_already_sent_above"] and facts["itinerary_same_for_every_stay"]
+
+
+def test_details_at_a_per_person_resort_send_its_photos_and_rates_never_a_false_all_sent(pw):  # noqa: F811
+    """Live, 2026-12-15: 'can i get the details' at a per-person resort got "All the photos are sent above." with no
+    photo at all (its photos are in the packages, not the general photos). Any per-person resort: one photo of each
+    stay and each stay's rate per person; that line only once photos really went earlier in the chat."""
+    doc = kanthalloor(pw)
+    p = replace(pw.repo.get_property(pw.p2.id), intro="", photo_urls=[])
+    pw.repo.save_property(p)
+    Enquiry(place=p.id).save(pw.repo, GUEST)
+    result, items, _ = run(pw, "send_details", {})  # nothing uploaded yet: no line claims photos
+    assert keys(items) == [] and result["facts"]["no_photo_uploaded_yet"]
+    assert "no photo went out" in result["note"].lower()
+    for st in doc["stays"]:
+        st["photos"] = [{"ref": ph.save_photo(PNG + st["name"].encode() + bytes([i])), "caption": ""} for i in range(2)]
+    pw.repo.save_property(replace(p, packages=doc))
+    result, items, _ = run(pw, "send_details", {})
+    assert keys(items) == [f"stay_label:{st['id']}" if i % 2 == 0 else "photos:1"
+                           for st in doc["stays"] for i in range(2)]
+    facts = result["facts"]
+    assert facts["stays_shown"] == ["Tent", "A-Frame"] and "all_already_sent" not in facts
+    assert facts["rate_per_person"] == {"Tent": {"Package 1N": 1500, "Package 2N": 3400},
+                                        "A-Frame": {"Package 1N": 2000, "Package 2N": 3800}}
+    result, items, _ = run(pw, "send_details", {})  # asked again: the next photo of each stay, then the owner's line
+    result, items, _ = run(pw, "send_details", {})
+    assert keys(items) == ["all_photos_sent"] and result["facts"]["all_already_sent"]

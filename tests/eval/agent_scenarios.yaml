@@ -739,3 +739,31 @@
     - guest: "show me A-frame photos"
       expect_tools: [send_photos]
       expect_args: {send_photos: {room_type: a-frame}}
+
+# live, 2026-12-15: at a per-person resort "can i get the details" got "All the photos are sent above." with no photo
+# (its photos are in the packages), then "sent me" got a form the AI typed itself, with a "Number of rooms" line.
+# Details at any per-person resort: the stays' photos and rates; the form only with THIS turn's form_lines.
+- id: per_person_details_and_form_without_rooms
+  lang: en
+  turns:
+    - guest: "i need rooms in kanthalloor"
+      expect_tools: [update_enquiry]
+      must_not: ["Number of rooms"]
+    - guest: "can i get the details"
+      expect_tools: [send_details]
+      not_sent: [all_photos_sent]
+      must_not: ["Number of rooms"]
+    - guest: "sent me"
+      not_sent: [all_photos_sent]
+      must_not: ["Number of rooms", "All the photos are sent above"]
+
+# owner, 2026-12-15: a per-person resort never asks for a "yes" to the summary ('or reply "yes" to confirm the booking
+# above'): only the name and mobile number, then confirm_package sends the payment link.
+- id: per_person_no_yes_step
+  lang: en
+  turns:
+    - guest: "Kanthalloor, 10 Dec to 12 Dec, 2 adults, tent"
+      expect_tools: [update_enquiry]
+      must_not: ['reply "yes"', "to confirm the booking"]
+    - guest: "Rahul 9847011111"
+      expect_tools: [confirm_package]
