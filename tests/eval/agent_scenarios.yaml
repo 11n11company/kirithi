@@ -767,3 +767,19 @@
       must_not: ['reply "yes"', "to confirm the booking"]
     - guest: "Rahul 9847011111"
       expect_tools: [confirm_package]
+
+# owner, 2026-12-15: a per-person resort, dates and adults known -> code sends the package (description, itinerary, food
+# menu), every photo of each free stay under its name, then "Which one do you prefer ?". The pick -> the price glimpse
+# and the name / mobile ask; the payment link follows the name and mobile number (no "yes").
+- id: per_person_package_then_stays_then_question
+  lang: en
+  turns:
+    - guest: "Kanthalloor, 10 Dec to 12 Dec, 2 adults"
+      expect_tools: [update_enquiry]
+      expect_sent: [package, itinerary, ask_stay]
+      not_sent: [pkg_summary]
+    - guest: "A-Frame"
+      expect_tools: [update_enquiry]
+      expect_args: {update_enquiry: {stay_type: a-frame}}
+      expect_sent: [pkg_summary, ask_contact]
+      must_not: ['reply "yes"', "to confirm the booking"]

@@ -616,9 +616,9 @@ def step_line(bot: Any, phone: str, lang: str) -> str:
         names = [s["name"] for s in packages.enabled_stays(packages.doc_of(prop))] if prop is not None else []
         if not names:
             return ""
-        if step == "ask_stay":
-            return f"Which stay would you like: {' or '.join(names)}?"
-        return "Would you like to go ahead with this stay?"
+        if step == "ask_stay":  # the owner's question (2026-12-15)
+            return f"Which one do you prefer ?\n{' or '.join(names)}"
+        return t("ask_contact", lang)  # after the price glimpse only the name and mobile are asked, never a 'yes'
     if step == "ask_rooms":
         return t("ask_rooms", lang)
     if step == "ask_extra_bed":
