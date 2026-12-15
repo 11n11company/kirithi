@@ -32,6 +32,12 @@ def call(w, name, args=None, said=""):
     return result, [(i.key, i.text or "", list(i.refs)) for i in box.sent if i.kind != "marker"]
 
 
+def contact(w, name: str = "Asha", mobile: str = "9847011111"):
+    """The guest's name and mobile number -> confirm_package (the fake Cashfree makes the link)."""
+    w.bot.payments = FakeCashfree().provider()
+    return call(w, "confirm_package", {"guest_name": name, "mobile": mobile}, said=f"{name} {mobile}")
+
+
 def setup(w, *, advance: int = 50, bbq: tuple[str, str] | None = ("900", "10")) -> dict:
     """Kanthalloor as the dashboard stores it: Tent (15 units, 1-3 adults), A-Frame (3 units, 2-3 adults), the four rates,
     the advance SAVED at `advance` %, and BBQ only if `bbq` = (rate per kg, limit) was saved."""
@@ -133,8 +139,10 @@ def test_the_agent_never_offers_or_adds_bbq_while_it_is_off(world):
                                            "adults": 2, "stay_type": "Tent", "bbq_kg": 3},
                      said="Kanthalloor 10 nov to 12 nov 2 persons tent bbq 3 kg")
     assert res["facts"]["bbq"] is None and res["facts"]["bbq_kg"] == 0  # off: never offered, never charged
-    assert res["facts"]["total"] == 6800
     assert not any("BBQ" in text for _, text, _ in sent)
+    _, sent = contact(w)
+    glimpse = next(text for key, text, _ in sent if key == "pkg_summary")
+    assert "Total Cost - 6,800" in glimpse and "BBQ" not in glimpse  # 2 x 3,400, no BBQ charged
 
 
 # ----------------------------------------------------------------------------- 6: missing configuration
@@ -253,8 +261,8 @@ DATES = {"place": "Kanthalloor", "check_in": CI.isoformat(), "check_out": CO.iso
 
 def test_dates_send_the_package_then_every_photo_of_each_stay_then_the_question_then_the_glimpse(world):
     """Owner, 2026-12-15: dates and adults known -> the package for the nights (description, itinerary, food menu), ALL
-    photos of each free stay under its name, then 'Which one do you prefer ?'. The pick -> the price glimpse and the
-    name / mobile ask; the payment link follows the name and mobile number (no 'yes')."""
+    photos of each free stay under its name, then 'Which one do you prefer ?'. The pick -> only the name / mobile ask
+    (no 'yes'); the name and mobile -> the glimpse of the enquiry in the room layout, then the payment link."""
     w = world
     doc, pkg, tent, aframe = stays_with_photos(w)
     res, sent = call(w, "update_enquiry", DATES, said="Kanthalloor 10 nov to 12 nov 2 persons")
@@ -264,12 +272,22 @@ def test_dates_send_the_package_then_every_photo_of_each_stay_then_the_question_
     assert len(sent[4][2]) == len(sent[6][2]) == 5 and sent[-1][1] == "Which one do you prefer ?\nTent or A-Frame"
     assert res["next_step"] == "ask_stay"
     res, sent = call(w, "update_enquiry", {**DATES, "stay_type": "A-Frame"}, said="A-Frame")
-    assert [k for k, _, _ in sent] == ["pkg_summary", "ask_contact"]  # no package or photos again
+    assert [k for k, _, _ in sent] == ["ask_contact"]  # no package, photos or price again: only the name / mobile ask
     assert res["facts"]["stay"] == "A-Frame" and "yes" not in res["note"].lower().replace("never ask for a yes", "")
+    assert "total" not in res["facts"] and res["next_step"] == "confirm_stay"  # no amount before the glimpse
+    res, sent = contact(w)
+    assert [k for k, _, _ in sent] == ["pkg_summary", "pay"]
+    assert sent[0][1] == ("Following are the glimpse of your enquiry,\n\n98470 11111\n"
+                          "Check in - 10th Nov 26\nCheck out - 12th Nov 26\n2 Nights\n2 PAX\n1 A-Frame\n*A-Frame*\n"
+                          "*Package 2N*\nA-Frame - 2 PAX x 3,800/Person = 7,600\nTotal Cost - 7,600\n\n"
+                          "As a procedure you may need to pay an advance to block the room.\n\nPay - 3,800\n\n"
+                          "Balance can be paid during the time of check in.")
+    assert sent[1][1].startswith("Please pay the advance using this link:")
 
 
-def test_a_full_stay_is_said_and_the_free_one_goes_ahead(world):
-    """Owner, 2026-12-15: one stay full for the dates -> code says so and refers the free one: its photos, the glimpse."""
+def test_a_full_stay_is_said_the_free_one_offered_and_it_goes_ahead_only_after_the_guest_agrees(world):
+    """Owner, 2026-12-15: one stay full for the dates -> code says so, sends the free one's photos and asks; nothing is
+    priced or asked until the guest agrees. Their yes -> only the name / mobile ask."""
     w = world
     doc, pkg, tent, aframe = stays_with_photos(w)
     for i in range(3):  # all 3 A-Frames are taken on these dates
@@ -277,6 +295,12 @@ def test_a_full_stay_is_said_and_the_free_one_goes_ahead(world):
     res, sent = call(w, "update_enquiry", {**DATES, "stay_type": "A-Frame"}, said="Kanthalloor A-Frame 10 to 12 nov 2 persons")
     keys = [k for k, _, _ in sent]
     assert keys == [f"package:{pkg['id']}", f"itinerary:{pkg['id']}", "common_data", "stay_notice",
-                    f"stay_label:{tent['id']}", f"stay_photos:{tent['id']}", "pkg_summary", "ask_contact"]
+                    f"stay_label:{tent['id']}", f"stay_photos:{tent['id']}", "ask_stay"]
     assert sent[3][1] == "Sorry, A-Frame is not available for your dates. Tent is available."
-    assert res["facts"]["stay"] == "Tent"
+    assert sent[-1][1] == "Would you like to go with Tent?"
+    assert res["next_step"] == "ask_stay" and res["facts"]["stay_offered"] == "Tent" and "stay" not in res["facts"]
+    from app.resort.agent.state import Enquiry
+    assert "stay offered by code: Tent" in Enquiry.load(w.repo, GUEST).render()  # the AI reads a yes / ok as Tent
+    res, sent = call(w, "update_enquiry", {**DATES, "stay_type": "Tent"}, said="ok")
+    assert [k for k, _, _ in sent] == ["ask_contact"]  # photos already sent: only the name / mobile ask
+    assert res["facts"]["stay"] == "Tent" and Enquiry.load(w.repo, GUEST).stay_offered is None

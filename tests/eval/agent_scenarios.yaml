@@ -769,8 +769,8 @@
       expect_tools: [confirm_package]
 
 # owner, 2026-12-15: a per-person resort, dates and adults known -> code sends the package (description, itinerary, food
-# menu), every photo of each free stay under its name, then "Which one do you prefer ?". The pick -> the price glimpse
-# and the name / mobile ask; the payment link follows the name and mobile number (no "yes").
+# menu), every photo of each free stay under its name, then "Which one do you prefer ?". The pick -> only the name /
+# mobile ask (no "yes", no amount); the name and mobile -> the glimpse of the enquiry (room layout), then the link.
 - id: per_person_package_then_stays_then_question
   lang: en
   turns:
@@ -781,5 +781,24 @@
     - guest: "A-Frame"
       expect_tools: [update_enquiry]
       expect_args: {update_enquiry: {stay_type: a-frame}}
-      expect_sent: [pkg_summary, ask_contact]
-      must_not: ['reply "yes"', "to confirm the booking"]
+      expect_sent: [ask_contact]
+      not_sent: [pkg_summary]
+      must_not: ['reply "yes"', "to confirm the booking", "Total"]
+    - guest: "Anu 9847022222"
+      expect_tools: [confirm_package]
+
+# owner, 2026-12-15: one stay cannot take the group (here A-Frame needs 2+ adults; a full A-Frame goes the same way) ->
+# code says so, sends the free stay's photos and asks "Would you like to go with Tent?". The guest's "ok" is that stay
+# (update_enquiry stay_type), never an unclear answer; then only the name / mobile ask.
+- id: per_person_one_free_stay_waits_for_ok
+  lang: en
+  turns:
+    - guest: "Kanthalloor, 10 Dec to 12 Dec, 1 adult"
+      expect_tools: [update_enquiry]
+      expect_sent: [stay_notice, ask_stay]
+      not_sent: [pkg_summary, ask_contact]
+    - guest: "ok"
+      expect_tools: [update_enquiry]
+      expect_args: {update_enquiry: {stay_type: tent}}
+      expect_sent: [ask_contact]
+      must_not: ['reply "yes"', "Total"]

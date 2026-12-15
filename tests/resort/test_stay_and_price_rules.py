@@ -137,8 +137,10 @@ def test_price_without_a_chosen_stay_shows_both_rates_and_no_total():
 
 
 def test_total_is_rate_times_adults_only_after_the_glimpse():
+    # owner, 2026-12-15: the glimpse (with the total) goes with the payment link, after the name and mobile number
     doc = _doc()
-    facts = _price(_enq(stay_type="tent", package_shown="p2"), doc)
+    assert _price(_enq(stay_type="tent", package_shown="p2"), doc)["total_shown"] is False  # stay picked, no link yet
+    facts = _price(_enq(stay_type="tent", package_shown="p2", package_confirmed=True), doc)
     assert facts["total_shown"] is True
     assert facts["prices"] == [{"stay": "Tent", "rate_per_person": 2500, "total": 2500 * 3}]
 
