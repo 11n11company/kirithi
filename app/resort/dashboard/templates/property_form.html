@@ -62,7 +62,7 @@
   {{ field("Place name guests use", "place", p.place, "text", "e.g. Kanthalloor, Munnar", attrs='maxlength="60"') }}
   {{ field("Category", "group", p.group, "text", "Groups this property in the bookings list. Same name = same category, e.g. the brand or area.", attrs='maxlength="40"') }}
   {{ field("Address", "address", p.address) }}{{ field("Map link", "map_url", p.map_url, "url") }}
-  {{ field("Check-in time", "checkin_time", p.checkin_time, "time") }}{{ field("Check-out time", "checkout_time", p.checkout_time, "time") }}
+  {{ field("Check-in time", "checkin_time", p.checkin_time, "time", required=True) }}{{ field("Check-out time", "checkout_time", p.checkout_time, "time", required=True) }}
   {{ field("Adults are persons above (years)", "adult_min_age", p.adult_min_age if p.adult_min_age is not none else '', "number", "The owner's age rule. Children are not asked or counted.", attrs='min="1" max="120" required') }}
   <label class="field" data-pricing-only="room" {% if p.pricing == 'per_person' %}hidden{% endif %}><span>Charge the room rate</span>
     <select name="pricing_basis" data-required-when="room">
@@ -96,10 +96,10 @@
 <section class="card" id="payment"><h3>Payment and cancellation</h3><div class="cols">
   <div>{{ field("Advance to pay online (%)", "advance_pct", p.advance_pct if p.advance_pct is not none else '', "number", "Required. The share of every room booking's total paid online to confirm (1 to 100). All room types use this one setting.", attrs='min="1" max="100" required') }}</div>
   <div data-pricing-only="per_person" {% if p.pricing != 'per_person' %}hidden{% endif %}>{{ field("Package payment link time (minutes)", "package_link_minutes", p.package_link_minutes if p.package_link_minutes is not none else '', "number", "Package holds and links end after this many minutes. Empty = package payment links are refused.", attrs='min="1" max="60"') }}</div>
-  {{ field("GST (%)", "gst_pct", p.gst_pct if p.gst_pct is not none else '', "number", "Prices already include it. It is split into CGST and SGST on the invoice.", attrs='min="0" max="40"') }}
+  {{ field("GST (%)", "gst_pct", p.gst_pct if p.gst_pct is not none else '', "number", "Prices already include it. It is split into CGST and SGST on the invoice.", required=True, attrs='min="0" max="40"') }}
   {{ field("GSTIN", "gstin", p.gstin, "text", "Shown on invoices", attrs='maxlength="20"') }}
   {{ field("Extra bed (per bed per night, ₹)", "extra_bed_rate", p.extra_bed_rate, "number", "0 = no extra beds", attrs='min="0"') }}
-  {{ field("Invoice prefix", "invoice_prefix", p.invoice_prefix, "text", "e.g. PZR gives PZR-2026-AB12CD", attrs='maxlength="8"') }}
+  {{ field("Invoice prefix", "invoice_prefix", p.invoice_prefix, "text", "e.g. PZR gives PZR-2026-AB12CD", required=True, attrs='maxlength="8"') }}
 </div>
 <div class="field"><span>Cancellation charge</span>
   <div class="policy-rows">{% for i in (1, 2, 3, 4, 5) %}{% set row = p.cancel_policy[i - 1] if p.cancel_policy|length >= i else {} %}

@@ -184,3 +184,45 @@ def test_editor_page_has_one_save_and_no_per_item_buttons(env):
     # one "Save package" per package card (it saves the whole editor), and no other save text
     assert html.count("Save package") == html.count('data-act="save-pkg"') >= 2  # the card and the new-package template
     assert 'name="pk[PK-one][itinerary]"' in html  # the itinerary is one editable text box per package
+
+
+def test_save_all_keeps_the_stay_description_and_type_the_editor_does_not_show(env):
+    """Live 2026-12-15: the editor has no stay description or type box (optional since 2026-12-06), and every Save All
+    wiped both. What the request does not send is kept as saved; the package description still saves."""
+    global PROP
+    repo, client, token, prop = env
+    PROP = prop.id
+    pairs = [(k, v) for k, v in editor_pairs() if k not in ("st[ST-tent][description]", "st[ST-tent][kind]")]
+    resp = save(client, token, 3, replace_pair(pairs, "pk[PK-one][description]", "New package text"))
+    assert resp.status_code == 200 and resp.json()["ok"] is True
+    saved = repo.get_property(prop.id).packages
+    assert saved["packages"][0]["description"] == "New package text"
+    assert saved["stays"][0]["description"] == "Tent" and saved["stays"][0]["kind"] == "Tent"
+
+
+def test_the_property_form_asks_for_every_field_its_save_requires(env):
+    """Live 2026-12-15: a blank check-in time, GST or invoice prefix refused the whole save (the description too) with a
+    message that vanished in 3.5 s. The browser now asks for them before sending, so nothing typed is lost."""
+    repo, client, token, prop = env
+    page = client.get(f"{BASE}/properties/{prop.id}").text
+    for name in ("checkin_time", "checkout_time", "gst_pct", "invoice_prefix", "adult_min_age", "advance_pct"):
+        tag = re.search(rf'<input[^>]*name="{name}"[^>]*>', page).group(0)
+        assert re.search(r"\brequired\b", tag), name
+    assert "The charge is not saved" not in page  # a per-head property has no per room / per adult charge to set
+
+
+def test_the_package_description_is_saved_exactly_as_typed(env):
+    """Live 2026-12-15: "All changes saved" showed but the edit was gone: price lines and text past 2,000 characters were
+    dropped silently. The text is kept as typed (price lines are only left out of what guests get); a text past the
+    limit is refused with the reason."""
+    global PROP
+    repo, client, token, prop = env
+    PROP = prop.id
+    text = "Two days in the hills\nTent - ₹1,500/Person\n" + "x" * 2500
+    resp = save(client, token, 3, replace_pair(editor_pairs(), "pk[PK-one][description]", text))
+    assert resp.json()["ok"] is True
+    saved = repo.get_property(prop.id).packages["packages"][0]
+    assert saved["description"] == text
+    assert "₹1,500" not in P.header_text(saved)  # never sent to guests
+    resp = save(client, token, 4, replace_pair(editor_pairs(), "pk[PK-one][description]", "y" * 3501))
+    assert resp.status_code == 422 and "too long" in " ".join(resp.json()["errors"])
