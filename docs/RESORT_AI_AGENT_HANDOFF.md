@@ -186,7 +186,7 @@ Suggested order: (1) add tools `get_price`, `send_map`, `check_payment`, `enquir
 - `rules/README.md`, `rules/resort_booking/README.md`
 - `docs/RESORT_PLAN.md`, `docs/RESORT_REQUIREMENTS_SUMMARY.txt`, `docs/resort_gap_report.md`
 - `clients/resort/resort.yaml` (providers, LLM chain, speaking style)
-- Code: `app/resort/flow.py` (dispatch, payments, handoff), `app/resort/chat.py` (prompt `_system_prompt` line 2226, tools line 941, `_converse` line 2949, `_tool_*`), `app/resort/i18n.py` (fixed texts), `app/resort/db.py`, `models.py`, `availability.py`, `payments.py`, `paying.py`, `photos.py`, `app/resort/pozhiyoram_policy.txt`, `pozhiyoram_stay.txt`
+- Code: `app/resort/flow.py` (dispatch, payments, handoff), `app/resort/chat.py` (prompt `_system_prompt` line 2226, tools line 941, `_converse` line 2949, `_tool_*`), `app/resort/i18n.py` (fixed texts), `app/resort/db.py`, `models.py`, `availability.py`, `payments.py`, `paying.py`, `photos.py`
 - Tests/evals: `tests/resort/*` (esp. `test_strict_flow.py`, `test_room_choice.py`, `test_never_silent.py`), `tests/eval/resort_scenarios.yaml`, `scripts/live_eval_resort.py`, `scripts/resort_eval.py`
 - Chat helper: `scripts/chat_resort.py` (untracked, local chat tester)
 

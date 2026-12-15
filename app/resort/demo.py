@@ -32,7 +32,7 @@ PLAN = [
 CHATS = {
     "Anjali Krishnan": [
         ("in", "Hi"), ("out", "Hi, How may I assist you?"), ("in", "Need a room for this weekend"),
-        ("out", "Sure, Kindly confirm the Location 📍\nAlleppey or Kanthalloor ?"), ("in", "Alleppey"),
+        ("out", "Sure, Kindly confirm the Location 📍\n{places} ?"), ("in", "{place}"),
         ("out", "Please share these details:\n\nCheck in :\nCheck out :\nNumber of adults (above the age limit) :"),
         ("in", "22 nov to 24 nov, 2 people"), ("out", "Yes, rooms are available for your dates."),
         ("out", "Please share your name and mobile number to proceed."), ("in", "Anjali 9633660078"),
@@ -41,14 +41,14 @@ CHATS = {
     ],
     "Mohammed Ashiq": [
         ("in", "Hai"), ("out", "Hi, How may I assist you?"), ("in", "rooms undo? njangal 4 per und"),
-        ("out", "Sure, Kindly confirm the Location 📍\nAlleppey or Kanthalloor ?"), ("in", "allepy"),
+        ("out", "Sure, Kindly confirm the Location 📍\n{places} ?"), ("in", "{place}"),
         ("out", "Please share these details:\n\nCheck in :\nCheck out :"), ("in", "28 nu varum 30 nu pokum"),
         ("out", "Und, ningalude dates-il rooms available aanu."), ("in", "photos undo?"),
         ("out", "Interested aanenkil ningalude name-um mobile number-um ayakkamo?"), ("in", "Ashiq same number"),
         ("out", "Please pay the advance using this link:\nhttps://rzp.io/demo"), ("out", "*Booking Confirmed ✅*"),
     ],
     "Karthik Raj": [
-        ("in", "Vanakkam, room venum"), ("out", "Hi, How may I assist you?"), ("in", "Alleppey, dec 12 to 15, 3 per"),
+        ("in", "Vanakkam, room venum"), ("out", "Hi, How may I assist you?"), ("in", "{place}, dec 12 to 15, 3 per"),
         ("out", "Aama, unga dates-la rooms available."), ("in", "Karthik 9840990012"),
         ("out", "Please pay the advance using this link:\nhttps://rzp.io/demo"), ("out", "*Booking Confirmed ✅*"),
     ],
@@ -60,11 +60,18 @@ CHATS = {
 }
 
 
+def _town(prop) -> str:
+    """How guests name a property: its place, else the first part of its city, else its name."""
+    return (prop.place or prop.city.split(",")[0] or prop.name).strip()
+
+
 def seed_demo(repo: ResortRepo, now: datetime) -> dict[str, int]:
     props = repo.list_properties()
     if not props:
         return {"bookings": 0}
     prop = props[0]
+    place = _town(prop)  # the demo chats name the dashboard's own resorts
+    places = " or ".join(dict.fromkeys(_town(p) for p in props))
     types = repo.list_room_types(prop.id)
     today = now.astimezone(IST).date()
     made, chats = 0, 0
@@ -101,6 +108,7 @@ def seed_demo(repo: ResortRepo, now: datetime) -> dict[str, int]:
         repo.touch_guest(phone, created, name=name)
         made += 1
         for k, (direction, text) in enumerate(CHATS.get(name, [])):
+            text = text.format(place=place, places=places)
             repo.add_chat(ChatMessage(phone, direction, text, created - timedelta(minutes=20) + timedelta(minutes=k)))
             chats += 1
     return {"bookings": made, "chat_messages": chats}

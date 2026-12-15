@@ -71,7 +71,7 @@ providers:
     api_key_secret: sarvam_api_key
     model: "${SARVAM_STT_MODEL:-saaras:v4}"
     language_code: unknown      # auto-detect en / ml / ta / hi
-    keyterms: [resort, room, deluxe, villa, cottage, check-in, check-out, Pozhiyoram, Vibes, Kanthalloor]
+    keyterms: [resort, room, deluxe, villa, cottage, check-in, check-out]
   tts:                          # unused: this bot never sends voice (user rule)
     kind: sarvam
     api_key_secret: sarvam_api_key

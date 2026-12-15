@@ -105,7 +105,7 @@ TOOL_SCHEMAS = [
         "update_enquiry",
         "Any wish to book, see rooms or know availability (even 'I need a room'), and anything the guest says about "
         "their stay (place, dates, nights, adults, rooms, a room they CHOOSE, 'make it 5 persons'). "
-        "A place or resort name on its own ('Alleppey', 'kanthaloor', even misspelt) IS booking information → call "
+        "A place or resort name on its own (a town or a resort, even misspelt) IS booking information → call "
         "update_enquiry(place=...). Pass the FULL stay (CURRENT ENQUIRY + what the guest just said); leave out what is "
         "unknown. Give check_out OR nights: code works out the other. It returns what is missing and checks the "
         "rooms (the availability line, the rooms sentence, the photos and labels go out by themselves); then "
