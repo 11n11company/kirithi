@@ -1444,7 +1444,7 @@ def package_booking_detail(property_id: str, booking_id: str, request: Request, 
     pb = repo.get_package_booking(booking_id)
     if pb is None or pb["property_id"] != p.id:
         raise HTTPException(404, "No such package booking")
-    return page(request, "package_booking_detail.html", auth, nav="properties", p=p, pb=pb)
+    return page(request, "package_booking_detail.html", auth, nav="bookings", p=p, pb=pb)
 
 
 @router.post("/properties/{property_id}/package-bookings/{booking_id}/cancel")

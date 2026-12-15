@@ -1,56 +1,66 @@
 {% extends "base.html" %}
-{% from "macros.html" import empty, icon, logo_mark %}
-{% block title %}Today · Resort Desk{% endblock %}
+{% from "macros.html" import empty, icon, pill %}
+{% block title %}Home · Resort Desk{% endblock %}
 {% block content %}
-{% macro card(b, kind='') -%}
-<a class="hm-card" href="{{ BASE }}/bookings/{{ b.id }}">
-  <div class="hm-date">{{ icon('cal') }} {{ b.check_in.strftime('%b %d').upper() }} → {{ b.check_out.strftime('%b %d').upper() }}</div>
-  <b class="hm-name">{{ b.guest_name or b.guest_phone }}</b>
-  <p>{{ rooms[b.room_type_id].name if b.room_type_id in rooms else '' }} × {{ b.rooms }} · {{ b.adults + b.children }} guest{{ 's' if b.adults + b.children != 1 }}</p>
-  <div class="hm-tags"><span class="tag {{ 'warn' if kind == 'hold' else 'ok' }}">{{ 'Advance ' ~ (b.advance|rupees) if kind == 'hold' else ('In house' if b.status == 'checked_in' else 'Confirmed') }}</span>
-    <span class="tag">{{ b.nights }} night{{ 's' if b.nights != 1 }}</span>{% if b.room_numbers %}<span class="tag">#{{ b.room_numbers }}</span>{% endif %}</div>
-  <div class="hm-foot"><span class="btn sm dark">{{ 'Give discount' if kind == 'hold' else 'Open' }} {{ icon('right') }}</span>{% if props.get(b.property_id) %}<small>{{ props[b.property_id].name }}</small>{% endif %}</div>
+{# Home in the Frappe workspace style (2026-12-15): number cards, shortcuts, four short lists, occupancy. Every row opens
+   its own page: a package booking goes to its package page, a room booking to the booking page. #}
+{% macro what(b) -%}
+{%- if b.room_label %}{{ b.room_label }}{% else %}{{ rooms[b.room_type_id].name if b.room_type_id in rooms else 'Room' }}{% if b.rooms > 1 %} × {{ b.rooms }}{% endif %}{% endif -%}
+{%- endmacro %}
+{% macro row(b, kind='') -%}
+<a class="wrow" href="{{ b.package_href or (BASE ~ '/bookings/' ~ b.id) }}">
+  <span class="mg-av">{{ (b.guest_name or '?')[:1]|upper }}</span>
+  <div><b>{{ b.guest_name or b.guest_phone }}</b>
+    <small>{{ what(b) }} · {{ b.adults + b.children }} guest{{ 's' if b.adults + b.children != 1 }}{% if props.get(b.property_id) %} · {{ props[b.property_id].name }}{% endif %}</small></div>
+  <div class="wr-end">
+    {% if kind == 'hold' %}<span class="pill hold">Advance {{ b.advance|rupees }}</span>{% if not b.room_label %}<small>Give discount ›</small>{% endif %}
+    {% else %}{{ pill(b.status) }}<small>{{ b.check_in.strftime('%d %b') }} → {{ b.check_out.strftime('%d %b') }} · {{ b.nights }}N{% if b.room_numbers %} · #{{ b.room_numbers }}{% endif %}</small>{% endif %}
+  </div>
 </a>
 {%- endmacro %}
-{# Home (owner, 2026-11-18): minimal and standard. Welcome, four stat tiles in one colour, card columns #}
-<div class="hm-head">
-  <div class="hm-who">{{ logo_mark(40) }}<div><small>Welcome,</small><b>{{ welcome }}</b></div></div>
-  <a class="btn primary" href="{{ BASE }}/bookings/new">{{ icon('plus') }} New booking</a>
+{% macro widget(title, items, link, link_label, empty_text, empty_icon, kind='') -%}
+<section class="widget">
+  <div class="widget-head"><h3>{{ title }} <i>{{ items|length }}</i></h3>{% if items %}<a href="{{ link }}">{{ link_label }} ›</a>{% endif %}</div>
+  {% for b in items[:5] %}{{ row(b, kind) }}{% else %}<div class="wempty">{{ icon(empty_icon) }}<span>{{ empty_text }}</span></div>{% endfor %}
+  {% if items|length > 5 %}<div class="wfoot"><a href="{{ link }}">{{ items|length - 5 }} more ›</a></div>{% endif %}
+</section>
+{%- endmacro %}
+
+<div class="hm-top">
+  <div><h1>{{ welcome }}</h1><span class="ph-sub">{{ today.strftime('%A, %d %B %Y') }}{% if place %} · {{ place }}{% endif %}</span></div>
+  <div class="ph-actions"><a class="btn primary" href="{{ BASE }}/bookings/new">{{ icon('plus') }} New booking</a></div>
 </div>
 
-<div class="hm-tiles">
-  <a class="hm-tile" href="{{ BASE }}/stay"><span class="hm-ic">{{ icon('door') }}</span>
-    <span class="hm-txt"><small>Arrivals today</small><b>{{ arrivals|length }} arriving</b></span><span class="hm-go">{{ icon('plus') }}</span></a>
-  <a class="hm-tile" href="{{ BASE }}/stay"><span class="hm-ic">{{ icon('door') }}</span>
-    <span class="hm-txt"><small>Departures today</small><b>{{ departures|length }} leaving</b></span><span class="hm-go">{{ icon('right') }}</span></a>
-  <a class="hm-tile" href="{{ BASE }}/stay"><span class="hm-ic">{{ icon('users') }}</span>
-    <span class="hm-txt"><small>In the house</small><b>{{ in_house|length }} staying</b></span><span class="hm-go">{{ icon('right') }}</span></a>
-  <a class="hm-tile" href="{{ BASE }}/reports/collections"><span class="hm-ic">{{ icon('bolt') }}</span>
-    <span class="hm-txt"><small>Collected today</small><b>{{ collected|rupees }}</b></span><span class="hm-go">{{ icon('right') }}</span></a>
-</div>
-<div class="hm-cols">
-  <section class="hm-col">
-    <div class="hm-col-head"><h3>Arriving today</h3><a class="hm-all" href="{{ BASE }}/stay">All ({{ arrivals|length }})</a></div>
-    {% for b in arrivals[:3] %}{{ card(b) }}{% else %}<div class="hm-empty">{{ icon('cal') }}<span>No arrivals today</span></div>{% endfor %}
-  </section>
-  {% if holds %}<section class="hm-col">
-    <div class="hm-col-head"><h3>Waiting for payment</h3><a class="hm-all" href="{{ BASE }}/bookings?status=hold">All ({{ holds|length }})</a></div>
-    {% for b in holds[:3] %}{{ card(b, 'hold') }}{% endfor %}
-  </section>{% else %}<section class="hm-col">
-    <div class="hm-col-head"><h3>Leaving today</h3><a class="hm-all" href="{{ BASE }}/stay">All ({{ departures|length }})</a></div>
-    {% for b in departures[:3] %}{{ card(b) }}{% else %}<div class="hm-empty">{{ icon('door') }}<span>No departures today</span></div>{% endfor %}
-  </section>{% endif %}
-  <section class="hm-col">
-    <div class="hm-col-head"><h3>Coming up</h3><a class="hm-all" href="{{ BASE }}/bookings?status=paid">All ({{ upcoming|length }})</a></div>
-    {% for b in upcoming[:3] %}{{ card(b) }}{% else %}<div class="hm-empty">{{ icon('book') }}<span>No upcoming stays</span></div>{% endfor %}
-  </section>
+<div class="nums">
+  <a class="num" href="{{ BASE }}/stay"><small>{{ icon('door') }} Arrivals today</small><b>{{ arrivals|length }}</b><span>arriving</span></a>
+  <a class="num" href="{{ BASE }}/stay"><small>{{ icon('door') }} Departures today</small><b>{{ departures|length }}</b><span>leaving</span></a>
+  <a class="num" href="{{ BASE }}/stay"><small>{{ icon('users') }} In the house</small><b>{{ in_house|length }}</b><span>staying tonight</span></a>
+  {% if holds %}  <a class="num{{ ' warn' if holds }}" href="{{ BASE }}/bookings?status=hold"><small>{{ icon('cash') }} Waiting for payment</small><b>{{ holds|length }}</b><span>{{ (holds|sum(attribute='advance'))|rupees }} advance due</span></a>{% endif %}
+  <a class="num" href="{{ BASE }}/reports/collections"><small>{{ icon('report') }} Collected today</small><b>{{ collected|rupees }}</b><span>after refunds</span></a>
 </div>
 
-<section class="card hm-occ"><h3>Next 14 days</h3>
-{% for p, days in occ %}
-<div class="occ">{% if occ|length > 1 %}<div class="occ-name">{{ p.name }}</div>{% endif %}
-  <div class="occ-bars">{% for d in days %}<a href="{{ BASE }}/bookings?status=all&property_id={{ p.id }}&date={{ d.day }}" title="{{ d.day.strftime('%d %b') }}: {{ d.used }}/{{ d.total }} rooms">
-    <i style="height:{{ [d.pct, 4]|max }}%" class="{{ 'full' if d.pct >= 90 else 'mid' if d.pct >= 50 }}"></i><small>{{ d.day.day }}</small></a>{% endfor %}</div></div>
+<div class="shortcuts">
+  <a class="shortcut" href="{{ BASE }}/bookings">{{ icon('book') }}<span>All bookings</span></a>
+  <a class="shortcut" href="{{ BASE }}/calendar">{{ icon('cal') }}<span>Calendar</span></a>
+  <a class="shortcut" href="{{ BASE }}/stay">{{ icon('door') }}<span>Arrivals &amp; departures</span></a>
+  <a class="shortcut" href="{{ BASE }}/conversations">{{ icon('whatsapp') }}<span>WhatsApp chats</span></a>
+  <a class="shortcut" href="{{ BASE }}/guests">{{ icon('users') }}<span>Guests &amp; leads</span></a>
+  <a class="shortcut" href="{{ BASE }}/reports/collections">{{ icon('report') }}<span>Reports</span></a>
+</div>
+
+<div class="widgets">
+  {{ widget('Arriving today', arrivals, BASE ~ '/stay', 'Arrivals', 'No arrivals today', 'door') }}
+  {{ widget('Leaving today', departures, BASE ~ '/stay', 'Departures', 'No departures today', 'door') }}
+  {% if holds %}  {{ widget('Waiting for payment', holds, BASE ~ '/bookings?status=hold', 'All', 'No payment links open', 'cash', 'hold') }}{% endif %}
+  {{ widget('Coming up', upcoming, BASE ~ '/bookings?status=paid&sort=stay', 'All', 'No upcoming stays', 'cal') }}
+</div>
+
+<section class="card occ-card"><div class="card-head"><div><h3>Next 14 days</h3><p class="muted">Rooms booked each night. Click a day to see its bookings.</p></div></div>
+{% for p, days in occ if days and days[0].total %}
+<div class="occ"><div class="occ-name">{{ p.name }}</div>
+  <div class="occ-bars">{% for d in days %}<a href="{{ BASE }}/bookings?status=all&property_id={{ p.id }}&date={{ d.day }}" title="{{ d.day.strftime('%a %d %b') }}: {{ d.used }} of {{ d.total }} booked">
+    <span class="bar"><i style="height:{{ [d.pct, 8 if d.used else 0]|max }}%" class="{{ 'full' if d.pct >= 90 else 'mid' if d.pct >= 50 }}"></i><em class="{{ 'on' if d.pct >= 50 }}">{{ d.used }}/{{ d.total }}</em></span>
+    <small class="{{ 'wk' if d.day.weekday() >= 5 }}">{{ d.day.strftime('%a')[:2] }} {{ d.day.day }}</small></a>{% endfor %}</div></div>
 {% else %}{{ empty("Add a property to see occupancy", "building", BASE ~ "/properties", "Go to properties") }}{% endfor %}
 </section>
 {% endblock %}
