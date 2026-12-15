@@ -10,7 +10,7 @@ from dataclasses import replace
 
 from test_agent_photos import PNG, STAY, block, checked, keys, photo_rows, pw, run  # noqa: F401  (pw is a fixture)
 from test_bot import GUEST, world  # noqa: F401  (world is a fixture)
-from test_kanthalloor_packages import setup as kanthalloor
+from test_kanthalloor_packages import CI, CO, setup as kanthalloor
 
 from app.resort import packages
 from app.resort import photos as ph
@@ -83,3 +83,47 @@ def test_a_free_claim_needs_a_free_room_from_a_tool_this_turn():
     assert guard.problems("Free parking is available.", no) == []  # not a room claim
     yes = guard.Sources(code="", guest="", free_now=True)
     assert guard.problems("Yes, the Family Suite is also free for your dates.", yes) == []
+
+
+def kanth_dated(w, aframe_photos=6):
+    """Kanthalloor with photos for both stays, and a guest who already gave dates (2 nights), 2 adults and chose the
+    Tent: the live chat of 2026-12-15."""
+    kanthalloor(w)
+    p = w.repo.get_property(w.p2.id)
+    doc = packages.doc_of(p)
+    tent, aframe = packages.stay_for(doc, "Tent"), packages.stay_for(doc, "A-Frame")
+    tent["photos"] = [{"ref": ph.save_photo(PNG + b"tent" + bytes([i])), "caption": ""} for i in range(2)]
+    aframe["photos"] = [{"ref": ph.save_photo(PNG + b"aframe" + bytes([i])), "caption": ""} for i in range(aframe_photos)]
+    w.repo.save_property(replace(p, packages=doc))
+    Enquiry(place=p.id, check_in=CI, check_out=CO, adults=2, stay_type=tent["id"]).save(w.repo, GUEST)
+    return doc
+
+
+def test_dates_known_and_another_stay_asked_sends_that_stays_photos(pw):  # noqa: F811
+    """Live, 2026-12-15: dates given and the Tent chosen, then 'show me A-Frame' got 'here are the A-Frame photos' and no
+    photo at all (with dates, photos only knew room types). A per-person stay's photos never depend on the dates."""
+    kanth_dated(pw)
+    result, items, _ = run(pw, "send_photos", {"kind": "room_type", "room_type": "A-Frame", "purpose": "consider"})
+    assert keys(items) == ["stay_label", "photos:4"] and "A-Frame" in items[0][1]
+    facts = result["facts"]
+    assert facts["stays"] == ["A-Frame"] and facts["availability_checked"] is False and "dates_missing" not in facts
+    result, items, _ = run(pw, "send_photos", {"kind": "room_type", "room_type": "A-Frame", "purpose": "see"})
+    assert keys(items) == ["stay_label", "photos:2"]  # asked again: the next photos of that stay
+    result, items, _ = run(pw, "send_photos", {"kind": "room_type", "room_type": "A-Frame", "purpose": "see"})
+    assert keys(items) == [] and result["facts"]["photos"] == 0 and result["facts"]["all_photos_already_sent"]
+    assert "no photo went out" in result["note"].lower()  # so the reply never says 'here are the photos'
+
+
+def test_a_stays_details_send_its_text_and_photos_with_its_rate_and_the_shared_itinerary(pw):  # noqa: F811
+    """Live, 2026-12-15: 'Can u share A-frame details also' got only a rate. Code sends the owner's stay text and its
+    photos; the result gives its rate for the guest's package and says the itinerary is the same for every stay."""
+    doc = kanth_dated(pw)
+    pkg = next(p for p in doc["packages"] if p["nights"] == 2)
+    Enquiry(place=pw.p2.id, check_in=CI, check_out=CO, adults=2, stay_type=packages.stay_for(doc, "Tent")["id"],
+            package_shown=pkg["id"]).save(pw.repo, GUEST)  # the Tent's package and itinerary went earlier
+    result, items, _ = run(pw, "send_details", {"stay": "A-Frame"})
+    assert keys(items) == [f"stay_details:{packages.stay_for(doc, 'A-Frame')['id']}", "photos:4"]
+    assert items[0][1].startswith("*A-Frame*")
+    facts = result["facts"]
+    assert facts["rate_per_person"] == {"Package 2N": 3800} and facts["package"] == "Package 2N"
+    assert facts["itinerary_already_sent_above"] and facts["itinerary_same_for_every_stay"]

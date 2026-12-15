@@ -447,7 +447,7 @@ table.list td{border-color:var(--line)}tr.click:hover td,table.list tbody tr:hov
 .sidebar nav a{height:46px;border-radius:12px}
 /* header extras */
 .icon-btn{display:inline-grid;place-items:center;width:40px;height:40px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--muted);cursor:pointer;flex:none}
-.icon-btn:hover{background:var(--hover);color:var(--brand-d)}.collapse-btn .ic{transition:transform .2s}.collapsed .collapse-btn .ic{transform:rotate(180deg)}
+.icon-btn:hover{background:var(--hover);color:var(--brand-d)}
 .kpi-pill{display:inline-flex;align-items:center;gap:10px;border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:5px 6px 5px 16px;font-weight:600;color:var(--ink);white-space:nowrap}
 .kpi-pill b{background:var(--brand);color:#fff;border-radius:999px;min-width:28px;text-align:center;padding:2px 9px}.kpi-pill:hover{text-decoration:none;border-color:var(--brand)}
 .theme-toggle{display:inline-flex;border:1px solid var(--line-2);background:var(--gray-soft);border-radius:999px;padding:3px;cursor:pointer;gap:2px}
@@ -464,17 +464,14 @@ html:not([data-theme=dark]) .theme-toggle span:first-child,html[data-theme=dark]
 .stat{display:flex;flex-direction:column;gap:2px;padding:20px 22px;position:relative}
 .stat::after{content:"→";position:absolute;right:18px;bottom:16px;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--brand-soft);color:var(--brand-d);font-weight:700}
 .stat b{font-size:34px}.stat-ic{margin-bottom:10px}
-/* collapsed menu: icons only */
-html.collapsed .sidebar{width:78px}html.collapsed .sidebar .brand span:last-child,html.collapsed .sidebar nav a span,html.collapsed .sidebar .scope,html.collapsed .nav-label{display:none}
-@media(min-width:861px){html.collapsed .sidebar nav a{justify-content:center;padding:0}html.collapsed .sidebar .brand{justify-content:center}}
 /* dark extras for hard-coded light bits from older blocks */
 html[data-theme=dark] body{background:var(--bg)!important}
 html[data-theme=dark] .stat-ic,html[data-theme=dark] .stat-ic.c1,html[data-theme=dark] .stat-ic.c2,html[data-theme=dark] .stat-ic.c3,html[data-theme=dark] .stat-ic.c4,html[data-theme=dark] .stat-ic.c5{background:var(--brand-soft)}
 html[data-theme=dark] .scope select,html[data-theme=dark] .range-btn,html[data-theme=dark] .chip-btn{background:var(--card);color:var(--ink)}
 html[data-theme=dark] .modal::backdrop{background:rgba(0,0,0,.65)}
 @media(max-width:1180px){.kpi-pill{display:none}}
-@media(max-width:860px){.collapse-btn,.theme-toggle span:not(:first-child),.chev{display:none}.theme-toggle span:first-child{opacity:1}.topbar{height:62px;padding:0 14px}
-html.collapsed .sidebar{width:260px}html.collapsed .sidebar nav a span,html.collapsed .sidebar .scope,html.collapsed .nav-label{display:revert}}
+@media(max-width:860px){.theme-toggle span:not(:first-child),.chev{display:none}.theme-toggle span:first-child{opacity:1}.topbar{height:62px;padding:0 14px}
+}
 
 /* ---- v6.1: fewer boxes, coloured buttons ---- */
 .btn{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 4px 12px var(--ring)}
@@ -485,7 +482,6 @@ html.collapsed .sidebar{width:260px}html.collapsed .sidebar nav a span,html.coll
 .btn[disabled]{opacity:.55;box-shadow:none}
 .chip-btn{background:var(--brand-soft);border-color:transparent;color:var(--brand-d)}
 /* header: no boxes, one soft user chip */
-.collapse-btn{border:0;background:transparent;width:36px;height:36px}
 .search{border:0}
 .theme-toggle{border:0;background:var(--gray-soft)}
 .user-btn{background:var(--gray-soft);border-radius:999px;padding:4px 14px 4px 4px;gap:10px}.user-btn:hover{background:var(--brand-soft)}

@@ -50,7 +50,14 @@ SENT_NOTE = "Tell the guest what matters with reply(), using the owner's wording
 GLIMPSE_NOTE = ("Photos were sent; availability was NOT checked. In the same reply, say once, in plain words, that you need "
                 "their check-in date, check-out date and number of adults to check availability. Answer anything else "
                 "they asked too. Never the full form, never say free or available.")
-SAMPLE_STAY_PHOTOS = 4  # owner, 2026-12-13: a stay asked about with no dates (e.g. tents) gets 4 sample photos
+SAMPLE_STAY_PHOTOS = 4  # owner, 2026-12-13: a stay asked about (e.g. tents) gets 4 sample photos, with or without dates
+# live, 2026-12-15: a photo tool that sent nothing was answered with "here are the photos"
+NO_PHOTO_NOTE = ("No photo went out this turn: never say 'here are the photos' or that photos were sent now; tell the "
+                 "guest what the facts say instead.")
+PHOTOS_ONLY_NOTE = "Photos only: availability was NOT checked, so never say free or available."
+STAY_DETAILS_NOTE = ("Code sent this stay's own text and its photos (never retype them). In ONE short line: its rate per "
+                     "person from rate_per_person with the package name, and that the itinerary is the package's, the same "
+                     "for every stay (already above when itinerary_already_sent_above). Never ask which stay.")
 UNCHANGED_NOTE = "The stay is unchanged. Answer what the guest asked with reply()."
 # per-person resorts, more than 2 nights (owner's flow step 2): code's own question after the 1-night package
 CUSTOMISED_ASK = "Would you like a customised package? Reply yes or no."
@@ -184,8 +191,8 @@ TOOL_SCHEMAS = [
             "language": LANGUAGE_FIELD}}),
     ToolSpec(
         "send_photos",
-        "The guest asks for photos / pics / images, or about the stays, rooms or a room type / stay (tent, A-Frame), in "
-        "any words ('pics?'). A general 'details' request is send_details, not this. kind: room_type (also pass "
+        "The guest asks for photos / pics / images of the rooms, a room type or a stay (tent, A-Frame), in any words "
+        "('pics?'). 'Details' of the resort or of ONE stay is send_details, not this. kind: room_type (also pass "
         "room_type; a per-person stay name goes here too), resort, other_room, all_rooms, default (no room named), more. "
         "purpose: see = they only want to look (no availability check, never say free); consider = another room, "
         "switching, or is it free (checks THEIR dates). No dates yet: photos go at once (the room or stay named, else "
@@ -201,8 +208,12 @@ TOOL_SCHEMAS = [
         "send_details",
         "The guest wants details about the resort in general, in any words or language ('details', 'tell me about the "
         "resort', 'what do you have', 'more info', 'about the property'). Code sends the glimpse (once per chat) and the "
-        "resort's general photos not sent yet. No availability check, no price, no form.",
-        {"type": "object", "properties": {"language": LANGUAGE_FIELD}}),
+        "resort's general photos not sent yet. No availability check, no price, no form. Per-person resorts: details of "
+        "ONE stay (what it is, what is included, its itinerary or price; tent, A-Frame; chosen or not) -> pass stay: "
+        "code sends the owner's stay text and its photos and returns its rate and the itinerary facts.",
+        {"type": "object", "properties": {
+            "stay": {"type": "string", "description": "per-person resorts: the stay asked about, from PACKAGE KNOWLEDGE"},
+            "language": LANGUAGE_FIELD}}),
     ToolSpec(
         "owner_answer",
         "The guest's question is about one of the OWNER ANSWER topics in FACTS (any words or language). Code sends the "
@@ -510,6 +521,13 @@ def towns_and(bot: Any) -> str:
 def towns_or(bot: Any) -> str:
     """'Alleppey or Kanthalloor': the open resorts' towns, for the owner's location question."""
     return _join(open_towns(bot), "or")
+
+
+def _nothing_new(sent_now: list[Any], uploaded: list[str]) -> dict[str, bool]:
+    """Stay photos, nothing went out now: a fact saying why, so the reply never claims photos (live, 2026-12-15)."""
+    if sent_now:
+        return {}
+    return {"all_photos_already_sent": True} if uploaded else {"no_photo_uploaded_yet": True}
 
 
 # send_photos found nothing to send: what the AI tells the guest instead
@@ -1719,7 +1737,7 @@ class AgentTools:
             if refs:
                 self.out.text("stay_label", f"*{stay['name']}*")
                 self.out.photos(f"photos:{len(refs)}", refs)
-            return {"photos": len(refs), "stays": [stay["name"]]}
+            return {"photos": len(refs), "stays": [stay["name"]], **_nothing_new(refs, packages.photo_refs_of(stay))}
         count, shown = 0, []
         taken = set(sent)
         if glimpse := [r for r in [*prop.photo_urls, *(p["ref"] for p in doc["common_photos"])] if r not in taken]:
@@ -1734,7 +1752,9 @@ class AgentTools:
                 taken.add(pick)
                 count += 1
                 shown.append(stay["name"])
-        return {"photos": count, "glimpses": True, "stays": shown}
+        uploaded = [*prop.photo_urls, *(p["ref"] for p in doc["common_photos"]),
+                    *(r for s in packages.enabled_stays(doc) for r in packages.photo_refs_of(s))]
+        return {"photos": count, "glimpses": True, "stays": shown, **_nothing_new([1] * count, uploaded)}
 
     def send_photos(self, args: dict[str, Any]) -> dict[str, Any]:
         bot, phone, repo = self.bot, self.phone, self.bot.repo
@@ -1765,18 +1785,30 @@ class AgentTools:
                                 "Ask which location with reply(); the photos follow once the guest names the resort.")
         view = Enquiry(place=enq.place, room_picks=enq.room_picks, language=enq.language)  # photos with no dates
         note = SENT_NOTE
-        if enq.paid or self._paid_stay(enq):
+        dated = bool(enq.check_in and enq.check_out)
+        if prop.pricing == PER_PERSON:
+            # a per-person resort's photos are its stays' (owner, 2026-12-13): the stay named, else the glimpses and one
+            # photo of each stay. Never an availability check, with or without dates, paid or not (live, 2026-12-15: with
+            # dates the request went to the room-type plan, "no room type 'A-Frame'", and no photo went out)
+            facts = {**self._stay_samples(prop, room_type if kind == "room_type" else ""), "availability_checked": False}
+            if not dated:
+                facts["dates_missing"] = True
+            if "problem" in facts:
+                note = "Call again with a stay from PACKAGE KNOWLEDGE."
+            elif facts["photos"]:
+                note = PHOTOS_ONLY_NOTE if dated else GLIMPSE_NOTE
+            else:
+                note = "" if dated else "Availability was NOT checked; ask once for their dates and number of adults."
+        elif enq.paid or self._paid_stay(enq):
             # after payment photos are still always allowed: planned without dates, so the guest's own paid booking
             # never makes their room look 'not free' (fix round 4)
             facts = self._photos(view, prop, kind, room_type, lang)
-        elif not (enq.check_in and enq.check_out):
+        elif not dated:
             # owner, 2026-12-13 (replaces 2026-11-26 "no dates -> the form first"): photos go at once, never an
             # availability check; only the room / stay the guest asked about, else the glimpses and one photo of each
             # room type / stay. The reply then asks for the dates (GLIMPSE_NOTE).
             named = room_type if kind == "room_type" else ""
-            if prop.pricing == PER_PERSON:
-                facts = self._stay_samples(prop, named)
-            elif named or kind in ("resort", "more"):  # only what they asked for: that room, the resort, the next ones
+            if named or kind in ("resort", "more"):  # only what they asked for: that room, the resort, the next ones
                 facts = self._photos(view, prop, kind, named, lang)
             else:
                 facts = self._glimpses(view, prop, lang)
@@ -1791,9 +1823,11 @@ class AgentTools:
                 note = SENT_NOTE + " Availability was NOT checked; ask once for their dates and number of adults."
         elif purpose == "see":  # dates known, they only want to look: no availability check
             facts = {**self._photos(view, prop, kind, room_type, lang), "availability_checked": False}
-            note = "Photos only: availability was NOT checked, so never say free or available."
+            note = PHOTOS_ONLY_NOTE
         else:  # consider: another room / switching / is it free, on THEIR dates (their own hold is not counted)
             facts = self._photos(enq, prop, kind, room_type, lang)
+        if "problem" not in facts and not facts.get("photos"):
+            note = f"{NO_PHOTO_NOTE} {note}".strip()
         enq.save(repo, phone)
         return self._result("problem" not in facts, facts, start, enq, note)
 
@@ -2467,6 +2501,46 @@ class AgentTools:
                             "Write nothing more unless the guest asked something else. Never explain the hold or when "
                             "the link expires.")
 
+    def _stay_details(self, prop: Property, enq: Enquiry, stay_name: str, outs: list[str], start: int) -> dict[str, Any]:
+        """Owner, 2026-12-15 (live: 'A-Frame details' got only a rate and no photo): ONE stay's details at a per-person
+        resort, chosen or not. Code sends the owner's stay text (once per chat) and its photos not sent yet; the result
+        gives its rate per person for the guest's package (every package before dates) and whether that package's
+        itinerary, the same for every stay, is already above. Not sent yet and one package fits: code sends it."""
+        bot = self.bot
+        doc = packages.doc_of(prop)
+        stay = packages.stay_for(doc, stay_name)
+        if stay is None:
+            enq.save(bot.repo, self.phone)
+            return self._result(False, {"problem": f"there is no stay '{stay_name}'; the stays are in PACKAGE KNOWLEDGE"},
+                                start, enq, "Call again with a stay from PACKAGE KNOWLEDGE.")
+        facts: dict[str, Any] = {"stay": stay["name"]}
+        text = packages.stay_text(stay).strip()
+        if text in outs:
+            facts["stay_text_already_sent"] = True
+        else:
+            self.out.text(f"stay_details:{stay['id']}", text)
+        sent = pp.sent_refs(bot, self.phone, self.out)
+        refs = [r for r in packages.photo_refs_of(stay) if r not in sent][:SAMPLE_STAY_PHOTOS]
+        if refs:
+            self.out.photos(f"photos:{len(refs)}", refs)
+        facts.update(photos=len(refs), **_nothing_new(refs, packages.photo_refs_of(stay)))
+        nights = (enq.check_out - enq.check_in).days if enq.check_in and enq.check_out else None
+        offered = packages.enabled_packages(doc)
+        fits = [p for p in offered if p["nights"] == nights] or offered
+        facts["rate_per_person"] = {p["name"]: p["rates"][stay["id"]] for p in fits if p["rates"].get(stay["id"])}
+        facts["itinerary_same_for_every_stay"] = True
+        if len(fits) == 1:
+            pkg = fits[0]
+            facts["package"] = pkg["name"]
+            itinerary = packages.itinerary_text(pkg).strip()
+            if enq.package_shown == pkg["id"] or (itinerary and itinerary in outs):
+                facts["itinerary_already_sent_above"] = True
+            elif itinerary:
+                self._send_package(pkg, doc, None)
+                facts["itinerary_sent"] = True
+        enq.save(bot.repo, self.phone)
+        return self._result(True, facts, start, enq, STAY_DETAILS_NOTE + ("" if refs else " " + NO_PHOTO_NOTE))
+
     def send_details(self, args: dict[str, Any]) -> dict[str, Any]:
         """Owner, 2026-11-26: a 'details' request -> the glimpse (once per conversation) as its own message, then the
         resort's GENERAL photos not sent yet. No availability check, no price, no form. Everything sent already -> the
@@ -2482,6 +2556,8 @@ class AgentTools:
         enq.place = enq.place or prop.id
         rows = bot.repo.list_chat(self.phone, limit=200)
         outs = [m.text for m in rows[conversation.start_index(rows):] if m.direction == "out"]
+        if (stay_name := str(args.get("stay") or "").strip()) and prop.pricing == PER_PERSON:
+            return self._stay_details(prop, enq, stay_name, [o.strip() for o in outs], start)
         facts: dict[str, Any] = {}
         head = _words(next((ln for ln in prop.intro.split("\n") if ln.strip()), ""))
         if prop.intro and not any(head and _words(o)[:len(head)] == head for o in outs):

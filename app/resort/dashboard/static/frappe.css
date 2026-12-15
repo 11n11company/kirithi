@@ -52,8 +52,6 @@ html:not([data-theme=dark]) .theme-toggle span:first-child,html[data-theme=dark]
 .crumbs{font-size:12px;margin:0 0 8px;gap:6px}.crumbs .ic{width:13px;height:13px}.crumbs b{font-weight:500}
 @media(min-width:1025px){
   .sidebar{width:220px}
-  html.collapsed .sidebar{width:48px}
-  html.collapsed .sidebar nav a{justify-content:center;padding:0}
 }
 
 /* ---------- page header ---------- */

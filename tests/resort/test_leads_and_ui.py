@@ -239,3 +239,17 @@ def test_bookings_page_opens_on_confirmed(env):
     assert 'class="on">Confirmed' in first and "1 booking<" in first
     every = client.get(f"{BASE}/bookings", params={"status": "all"}).text
     assert "2 bookings" in every
+
+
+def test_the_menu_always_shows_its_words(env):
+    """Owner, 2026-12-15: after 'Collapse menu' (remembered on the device) the menu showed only icons. There is no
+    icon-only menu any more, and an old saved choice is cleared."""
+    _repo, app, _ = env
+    client, _ = login(app)
+    home = client.get(f"{BASE}/").text
+    assert 'id="collapse-btn"' not in home and "Collapse menu" not in home and "rd-collapsed" not in home
+    assert "<span>Bookings</span>" in home and "<span>Calendar</span>" in home  # every item keeps its word
+    js = client.get(f"{BASE}/static/app.js").text
+    assert "localStorage.removeItem('rd-collapsed')" in js and "toggle('collapsed')" not in js
+    css = "".join(client.get(f"{BASE}/static/{name}").text for name in ("app.css", "frappe.css", "desk.css"))
+    assert "html.collapsed" not in css
