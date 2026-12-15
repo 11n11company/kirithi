@@ -90,14 +90,13 @@ var closeDrawer = function () {};
   function menu(open) { if (sb) sb.classList.toggle('open', open); if (scrim) scrim.classList.toggle('show', open); }
   if (mb) mb.addEventListener('click', function () { menu(!sb.classList.contains('open')); });
   if (scrim) scrim.addEventListener('click', function () { menu(false); });
-  // light / dark, the collapsed menu and the user dropdown (the choices are remembered on this device)
-  var root = document.documentElement, tt = document.getElementById('theme-toggle'), cb = document.getElementById('collapse-btn');
+  // light / dark and the user dropdown (the choice is remembered on this device). The icon-only menu is gone (owner,
+  // 2026-12-15: the menu always shows its words); an old saved 'collapsed' choice is cleared.
+  var root = document.documentElement, tt = document.getElementById('theme-toggle');
+  root.classList.remove('collapsed'); try { localStorage.removeItem('rd-collapsed'); } catch (e) {}
   if (tt) tt.addEventListener('click', function () {
     var dark = root.dataset.theme !== 'dark'; root.dataset.theme = dark ? 'dark' : 'light';
     try { localStorage.setItem('rd-theme', dark ? 'dark' : 'light'); } catch (e) {}
-  });
-  if (cb) cb.addEventListener('click', function () {
-    var on = root.classList.toggle('collapsed'); try { localStorage.setItem('rd-collapsed', on ? '1' : '0'); } catch (e) {}
   });
   var ub = document.getElementById('user-btn'), um = document.getElementById('user-menu');
   if (ub && um) {

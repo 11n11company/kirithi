@@ -725,3 +725,17 @@
       expect_tools: [talk_to_owner]
       ai_required: true
       not_sent: [say_again_short]
+
+# live, 2026-12-15: dates given and the Tent chosen, then the A-Frame's details and photos: 'here are the A-Frame
+# photos' with no photo, and only a rate. Stay photos go with or without dates; a stay's details are send_details(stay).
+- id: other_stay_details_after_dates
+  lang: en
+  turns:
+    - guest: "Kanthalloor, 10 Dec to 12 Dec, 2 adults, tent"
+      expect_tools: [update_enquiry]
+    - guest: "Can u share A-frame details also"
+      expect_tools: [send_details]
+      expect_args: {send_details: {stay: a-frame}}
+    - guest: "show me A-frame photos"
+      expect_tools: [send_photos]
+      expect_args: {send_photos: {room_type: a-frame}}
