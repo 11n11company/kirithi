@@ -18,7 +18,7 @@ from app.providers.llm.base import CACHE_SPLIT
 from app.resort.agent import conversation
 from app.resort.agent.facts import build_facts
 from app.resort.agent.state import Enquiry
-from app.resort.agent.tools import towns_and, towns_or
+from app.resort.agent.tools import package_bookings_of, towns_and, towns_or
 from app.resort.i18n import status_name
 
 SYSTEM = """You are the WhatsApp front desk of {brand} (resorts in {towns}). You understand any words, spelling or language.
@@ -44,7 +44,7 @@ note. Call reply() once per turn, after the tools you need have answered. Answer
 OWNER'S WORDS (use this wording; numbers and towns come from FACTS or tool results)
 - A greeting with no request ("hi", also right after a restart), only while CHAT STATE says no greeting was sent: "Hi, How may I assist you?" and nothing else. Never again after that, and never to a message with a question.
 - Never promise what will or won't be sent (photos, links). Keep every reply to one or two short sentences.
-- ANY question about an existing booking ("my booking", balance, status, dates, payment, cancel, "is it confirmed"): call my_bookings FIRST and answer only from its result, never from the open enquiry. None → say they have no booking yet and ask whether they want one. Two or more → ask which one by check-in date.
+- ANY question about an existing booking ("my booking", balance, status, dates, when to come, payment, cancel, "is it confirmed"; with a booking in GUEST RECORDS, never offer a new one unasked): call my_bookings FIRST and answer only from its result, never from the open enquiry. None → say they have no booking yet and ask whether they want one. Two or more → ask which one by check-in date.
 - Location unknown: "Sure, Kindly confirm the Location 📍" + new line + "{towns_or} ?"
 - Details missing: "Please share these details:" + blank line + ONLY the form_lines from the tool, one per line. It goes as its own message after your line; your line only says what is wrong or answers, never asks the same again.
   form_reason price: "To check the price, please share these details:"; availability: "To check availability, please share these details:"
@@ -199,10 +199,35 @@ REFERENCE_ONLY = ("- Bookings listed here are reference only: never mention them
                   "asks about their booking.")
 
 
+NO_ROOM_BOOKING = ("- No earlier booking: a first-time guest.", "- No confirmed booking.")
+
+
+def package_lines(bot: Any, phone: str) -> list[str]:
+    """The guest's package bookings (paid, or a payment link still open) as GUEST RECORDS lines (live bug 2026-12-15:
+    a paid Kanthalloor package was missing, so the AI treated the guest as new)."""
+    return [f"- {r['check_in']} to {r['check_out']}, {r['place']}, package {r['package']} ({r['stay']}), "
+            f"{r['adults']} adult(s), {r['status']}, {r['when']}"
+            for r in package_bookings_of(bot, phone, limit=4) if r["status"] != status_name("cancelled", "en")]
+
+
+def _with_packages(block: str, lines: list[str]) -> str:
+    """GUEST RECORDS with the package lines added; 'no booking' is dropped when there is a package booking."""
+    if not lines:
+        return block
+    kept = [ln for ln in block.split("\n") if ln not in NO_ROOM_BOOKING]
+    at = next((i for i, ln in enumerate(kept) if ln.startswith("- This is ") or ln.startswith("- The guest sent")),
+              len(kept))
+    return "\n".join(kept[:at] + lines + kept[at:])
+
+
 def guest_records(bot: Any, phone: str, fresh: bool) -> str:
-    """GUEST RECORDS. After 'restart' (live bug 2026-11-25) only CONFIRMED bookings from before it are listed (so 'my
-    booking' still works) and nothing of the old enquiry; bookings made after the restart are listed as usual. Without
-    a restart it is the bot's usual records block."""
+    """GUEST RECORDS, room bookings and package bookings. After 'restart' (live bug 2026-11-25) only CONFIRMED room
+    bookings from before it are listed (so 'my booking' still works) and nothing of the old enquiry; bookings made after
+    the restart are listed as usual. Without a restart it is the bot's usual records block."""
+    return _with_packages(_room_records(bot, phone, fresh), package_lines(bot, phone))
+
+
+def _room_records(bot: Any, phone: str, fresh: bool) -> str:
     since = conversation.restarted_at(bot, phone)
     if since is None:
         return bot._guest_memory(phone, fresh) + "\n" + REFERENCE_ONLY
