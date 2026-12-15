@@ -13,18 +13,22 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Resort Desk">
 <title>{% block title %}Resort Desk{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="{{ BASE }}/static/app.css?v={{ ASSET_V }}">
 <link rel="stylesheet" href="{{ BASE }}/static/frappe.css?v={{ ASSET_V }}">
-<link rel="stylesheet" href="{{ BASE }}/static/premium.css?v={{ ASSET_V }}">
 <link rel="stylesheet" href="{{ BASE }}/static/pages.css?v={{ ASSET_V }}">
+<link rel="stylesheet" href="{{ BASE }}/static/desk.css?v={{ ASSET_V }}">
 </head>
 <body>
 {% from "macros.html" import icon, logo_mark %}
 {% if user %}
+{# Frappe Desk shell (2026-12-15): sidebar groups, one top bar with the breadcrumb, Back only on an inner page #}
+{% set crumbs = {"home":"Home","bookings":"Bookings","chats":"WhatsApp chats","calendar":"Calendar","stay":"Arrivals & departures","properties":"Properties","guests":"Guests & leads","reports":"Reports","users":"Users"} %}
+{% set section_urls = {"bookings":"/bookings","chats":"/conversations","calendar":"/calendar","stay":"/stay","properties":"/properties","guests":"/guests","reports":"/reports/collections","users":"/users"} %}
+{% set here %}{% block crumb %}{% endblock %}{% endset %}
 <div class="shell">
   <aside class="sidebar" id="sidebar">
-    <a class="brand" href="{{ BASE }}/">{{ logo_mark(34) }}<span>Resort Desk<small>Stays &amp; guests</small></span></a>
+    <a class="brand" href="{{ BASE }}/">{{ logo_mark(28) }}<span>Resort Desk<small>Stays &amp; guests</small></span></a>
     <div class="scope">
       <label for="scope">Property</label>
       <select id="scope" data-scope="{{ cur_prop }}">
@@ -33,45 +37,50 @@
       </select>
     </div>
     <nav>
-      <div class="nav-label">Dashboard</div>
-      {% set nav_items = [("home","Home","home",""),("bookings","Bookings","book","/bookings"),("chats","WhatsApp chats","whatsapp","/conversations"),("calendar","Calendar","cal","/calendar"),("stay","Arrivals & departures","door","/stay"),
-        ("properties","Properties","building","/properties"),("guests","Guests & leads","users","/guests"),("reports","Reports","report","/reports/collections")] %}
+      {% set nav_items = [("home","Home","home",""),("bookings","Bookings","book","/bookings"),("calendar","Calendar","cal","/calendar"),("stay","Arrivals & departures","door","/stay"),("chats","WhatsApp chats","whatsapp","/conversations"),
+        ("guests","Guests & leads","users","/guests"),("properties","Properties","building","/properties"),("reports","Reports","report","/reports/collections")] %}
       {% for key, label, ic, path in nav_items %}
-        {% if key == 'properties' %}<div class="nav-label">Management</div>{% endif %}
+        {% if key == 'home' %}<div class="nav-label">Front desk</div>{% elif key == 'guests' %}<div class="nav-label">Manage</div>{% endif %}
         <a href="{{ BASE }}{{ path or '/' }}" class="{{ 'active' if nav == key }}" title="{{ label }}">{{ icon(ic) }}<span>{{ label }}</span></a>
       {% endfor %}
       {% if auth.is_owner %}
         <div class="nav-label">Admin</div>
-        <a href="{{ BASE }}/users" class="{{ 'active' if nav == 'users' }}">{{ icon('key') }}<span>Users</span></a>
+        {# the owner's tools, each one click away (2026-12-15: some had no link anywhere) #}
+        <a href="{{ BASE }}/users" class="{{ 'active' if nav == 'users' }}" title="Users">{{ icon('key') }}<span>Users</span></a>
+        <a href="{{ BASE }}/ai-status" title="AI status">{{ icon('bolt') }}<span>AI status</span></a>
+        <a href="{{ BASE }}/photo-check" title="Photo check">{{ icon('image') }}<span>Photo check</span></a>
+        <a href="{{ BASE }}/duplicate-photos" title="Duplicate photos">{{ icon('copy') }}<span>Duplicate photos</span></a>
+        <a href="{{ BASE }}/clear-all" title="Delete all bookings">{{ icon('trash') }}<span>Delete all bookings</span></a>
       {% endif %}
     </nav>
+    <div class="side-foot"><button class="icon-btn collapse-btn" id="collapse-btn" type="button" aria-label="Collapse the menu" title="Collapse the menu">{{ icon('left') }}<span>Collapse menu</span></button></div>
   </aside>
   <div class="scrim" id="scrim"></div>
   <div class="main">
     <header class="topbar">
-      <button class="menu-btn" id="menu-btn" aria-label="Menu">{{ icon('menu') }}</button>
-      {% if nav != 'home' %}<a class="btn ghost back-btn" id="back-btn" href="{{ BASE }}/" title="Back">{{ icon('left') }} <span>Back</span></a>{% endif %}
-      <button class="icon-btn collapse-btn" id="collapse-btn" type="button" aria-label="Collapse the menu" title="Collapse the menu">{{ icon('left') }}</button>
+      <button class="menu-btn icon-btn" id="menu-btn" aria-label="Menu">{{ icon('menu') }}</button>
+      {% if here|trim %}<a class="btn ghost back-btn" id="back-btn" href="{% block back %}{{ BASE }}{{ section_urls.get(nav, '/') }}{% endblock %}" title="Back" aria-label="Back">{{ icon('left') }}<span>Back</span></a>{% endif %}
+      <nav class="crumbs" aria-label="Breadcrumb">
+        {% if nav == 'home' %}<b>Home</b>
+        {% else %}<a href="{{ BASE }}/">Home</a>{% if nav in crumbs %}<span class="sep">/</span>{% if here|trim %}<a href="{{ BASE }}{{ section_urls.get(nav, '/') }}">{{ crumbs[nav] }}</a><span class="sep">/</span><b>{{ here|trim }}</b>{% else %}<b>{{ crumbs[nav] }}</b>{% endif %}{% endif %}{% endif %}
+      </nav>
       <form class="search" action="{{ BASE }}/search" method="get">
-        {{ icon('search') }}<input id="global-search" name="q" placeholder="Search anything..." value="{{ q if nav == '' else '' }}" autocomplete="off">
+        {{ icon('search') }}<input id="global-search" name="q" placeholder="Search anything..." title="Search guests, phone numbers and bookings" value="{{ q if nav == '' else '' }}" autocomplete="off"><kbd>/</kbd>
       </form>
       <div class="user-menu">
-        {# dark theme removed (owner, 2026-11-18): the dashboard is always light #}
         <div class="user-drop">
-          <button class="user-btn" id="user-btn" type="button" aria-haspopup="true" aria-expanded="false">
-            <span class="avatar">{{ (user.name or user.email)[:1]|upper }}<i class="online"></i></span>
+          <button class="user-btn" id="user-btn" type="button" aria-haspopup="true" aria-expanded="false" title="{{ user.name or user.email }}">
+            <span class="avatar">{{ (user.name or user.email)[:1]|upper }}</span>
             <div class="who"><b>{{ user.name or user.email }}</b><small>{{ user.role|capitalize }}</small></div><span class="chev">▾</span>
           </button>
           <div class="drop-menu" id="user-menu" hidden>
-            <form method="post" action="{{ BASE }}/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Log out</button></form>
+            <div class="who-line"><b>{{ user.name or user.email }}</b><small>{{ user.email }} · {{ user.role|capitalize }}</small></div>
+            <form method="post" action="{{ BASE }}/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn ghost block" style="justify-content:flex-start">Log out</button></form>
           </div>
         </div>
       </div>
     </header>
-    <main class="content">
-      {% set crumbs = {"home":"Dashboard","bookings":"Bookings","chats":"WhatsApp chats","calendar":"Calendar","stay":"Arrivals & departures","properties":"Properties","guests":"Guests & leads","reports":"Reports","users":"Users"} %}
-      {% if nav in crumbs %}<nav class="crumbs" aria-label="Breadcrumb">{{ icon('home') }}<a href="{{ BASE }}/">Home</a><span>›</span><b>{{ crumbs[nav] }}</b></nav>{% endif %}
-      {% block content %}{% endblock %}</main>
+    <main class="content">{% block content %}{% endblock %}</main>
   </div>
 </div>
 {% else %}

@@ -75,7 +75,7 @@ def test_pay_terms_sends_the_owners_exact_text_with_the_numbers_and_tells_the_te
     run(w, "update_enquiry", STAY)
     result, texts, box = run(w, "talk_to_owner", {"reason": "pay_terms"})
     assert result["ok"] and result["sent"] == ["staff:alert"] and set(texts) == {"staff:alert"}
-    assert result["facts"]["numbers"] == "9497861924 / 9995855789"  # the AI says 'For more detailed discussion ...'
+    assert result["facts"]["numbers"] == "9497861924"  # one team number (owner, 2026-12-13); the AI says 'For more detailed discussion ...'
 
     assert "other payment terms" in [i for i in box.sent if i.kind == "staff"][0].text
     assert "pay_terms" in (t := next(x for x in TOOL_SCHEMAS if x.name == "talk_to_owner")).description and t
@@ -414,7 +414,7 @@ def test_talk_to_owner_gives_the_ai_the_numbers_and_the_team_the_summary(world):
     run(w, "update_enquiry", {"place": "Alleppey"})
     result, texts, box = run(w, "talk_to_owner", {"reason": "wants a discount of 50 percent"})
     assert result["ok"] and result["sent"] == ["staff:alert"] and set(texts) == {"staff:alert"}
-    assert "9497861924" in digits(result["facts"]["numbers"]) and "9995855789" in digits(result["facts"]["numbers"])
+    assert digits(result["facts"]["numbers"]) == "9497861924"  # one team number only (owner, 2026-12-13)
     staff = next(i for i in box.sent if i.kind == "staff")
     assert staff.text.startswith("Guest needs the team: wants a discount of 50 percent") and STAFF in staff.to
 

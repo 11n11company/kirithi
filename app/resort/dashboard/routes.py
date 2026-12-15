@@ -29,6 +29,8 @@ log = logging.getLogger(__name__)
 public_router = APIRouter(prefix="/resort")  # pages opened without logging in (the uploaded photos)
 
 STATUSES = ["hold", "paid", "checked_in", "checked_out", "failed", "expired", "cancelled"]
+DEFAULT_STATUS = "paid"  # the bookings list opens on Confirmed (owner, 2026-12-13)
+ALL_STATUSES = "all"  # ?status=all: the All tab, every booking whatever its status
 PAID = billing.PAID_STATES
 
 
@@ -225,13 +227,34 @@ def home(request: Request, auth: Auth = Depends(require_user)):
 # --------------------------------------------------------------------------- bookings
 
 
+PERIODS = (("today", "Today"), ("tomorrow", "Tomorrow"), ("week", "This week"), ("next_week", "Next week"))
+
+
+def _period_span(params) -> tuple[date, date] | None:
+    """Stay dates for the day / week filters (owner, 2026-12-13), as [start, end): a booking counts when its stay overlaps
+    them. A week runs Monday to Sunday; week_of = any day of the week wanted."""
+    today = today_ist()
+    monday = today - timedelta(days=today.weekday())
+    spans = {"today": (today, today + timedelta(days=1)), "tomorrow": (today + timedelta(days=1), today + timedelta(days=2)),
+             "week": (monday, monday + timedelta(days=7)), "next_week": (monday + timedelta(days=7), monday + timedelta(days=14))}
+    if span := spans.get(params.get("period") or ""):
+        return span
+    if week_of := _date(params.get("week_of")):
+        first = week_of - timedelta(days=week_of.weekday())
+        return first, first + timedelta(days=7)
+    return None
+
+
 def _filtered_bookings(repo, auth: Auth, params) -> list[Booking]:
     day = _date(params.get("date"))
     start, end = _date(params.get("from")), _date(params.get("to"))
     if day:
         start, end = day, day + timedelta(days=1)
+    if span := _period_span(params):  # the Today / Tomorrow / This week / Next week chips, or a week picked by a day in it
+        start, end = span
+    status = params.get("status") or None
     items = _visible_bookings(repo, auth, category=params.get("category", ""), property_id=params.get("property_id") or None,
-                              status=params.get("status") or None, start=start, end=end, limit=5000)
+                              status=None if status == ALL_STATUSES else status, start=start, end=end, limit=5000)
     if rt := params.get("room_type_id"):
         items = [b for b in items if b.room_type_id == rt]
     if method := params.get("method"):
@@ -248,10 +271,9 @@ def bookings_list(request: Request, auth: Auth = Depends(require_user)):
     params = dict(request.query_params)
     if "property_id" not in params and (scope := current_property(request, auth)):
         params["property_id"] = scope  # the sidebar switcher is the default filter
-    if not any(k != "property_id" for k in request.query_params):
-        # owner, 2026-12-15: the plain page opens on Confirmed. Any filter in the link (a calendar day, a payment method,
-        # a category) shows every status as before; the All tab sends status= (empty).
-        params["status"] = "paid"
+    if not params.get("status"):  # owner, 2026-12-13: the list opens on Confirmed; the All tab (?status=all) shows every booking
+        # 'Unpaid' alone (a link or a bookmark) can never be Confirmed: it looks across every status instead
+        params["status"] = ALL_STATUSES if params.get("method") == "unpaid" else DEFAULT_STATUS
     items = _filtered_bookings(repo, auth, params)
     props, rooms = _names(repo)
     # the tabs count everything the other filters let through, whatever the status (owner's reference, 2026-11-18)
@@ -273,17 +295,29 @@ def bookings_list(request: Request, auth: Auth = Depends(require_user)):
     page_no = min(max(1, _int(params, "page", 1, 1, 100000)), pages)
     shown = items[(page_no - 1) * per_page: page_no * per_page]
     keep = urlencode({k: v for k, v in params.items() if k != "page" and v})
-    return page(request, "bookings.html", auth, nav="bookings", items=shown, props=props, rooms=rooms,
+    return page(request, "bookings.html", auth, nav="bookings", items=shown, props=props, rooms=rooms, periods=PERIODS,
                 my_props=auth.properties(repo), statuses=STATUSES, f=params, methods=METHODS, match_count=len(items),
                 categories=sorted({p.group for p in auth.properties(repo) if p.group}, key=str.lower),
                 page_no=page_no, pages=pages, page_query=keep,
-                query=str(request.query_params), collected=sum(b.paid_amount for b in items), counts=counts,
+                query=urlencode({k: v for k, v in params.items() if v}), collected=sum(b.paid_amount for b in items), counts=counts,
                 total_count=len(every), month_collected=sum(b.paid_amount for b in month),
                 month_count=len(month), waiting=waiting, waiting_sum=sum(b.advance for b in waiting),
                 upcoming_count=len(upcoming))
 
 
 BOOKINGS_PER_PAGE = 100
+
+
+def _day_state(total: int, paid: int, held: int, free: int) -> str:
+    """A calendar day's colour (owner's reference, 2026-12-13): hold = a booking waiting for payment (red); full = every
+    room booked and confirmed (green); busy = some rooms booked (light green); free = nothing booked (plain)."""
+    if not total:
+        return "none"
+    if held:
+        return "hold"
+    if free == 0:
+        return "full"
+    return "busy" if paid else "free"
 CSV_BOM = chr(0xFEFF)  # so Excel reads Malayalam / Tamil names as UTF-8
 
 
@@ -803,7 +837,7 @@ def _month_weeks(repo, prop: Property, types: list[RoomType], rt_id: str, first:
             week.append({"day": day, "in_month": day.month == first.month, "today": day == today,
                          "weekend": day.weekday() >= 5, "paid": paid, "held": held, "in_house": in_h, "free": free, "total": total,
                          "pct": round(100 * (paid + held) / total) if total else 0,
-                         "state": "none" if not total else "full" if free == 0 else "busy" if paid + held else "free",
+                         "state": _day_state(total, paid, held, free),
                          "past": day < today,
                          # guest chips like the owner's reference calendar (2026-11-18): who arrives that day
                          "chips": [{"name": (b.guest_name or b.guest_phone).split()[0][:12], "status": b.status,
@@ -1410,7 +1444,7 @@ def package_booking_detail(property_id: str, booking_id: str, request: Request, 
     pb = repo.get_package_booking(booking_id)
     if pb is None or pb["property_id"] != p.id:
         raise HTTPException(404, "No such package booking")
-    return page(request, "package_booking_detail.html", auth, nav="properties", p=p, pb=pb)
+    return page(request, "package_booking_detail.html", auth, nav="bookings", p=p, pb=pb)
 
 
 @router.post("/properties/{property_id}/package-bookings/{booking_id}/cancel")

@@ -110,7 +110,17 @@ var closeDrawer = function () {};
     if ((e.key === '/' && !typing && !e.metaKey && !e.ctrlKey) || ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey))) {
       var s = document.getElementById('global-search'); if (s) { e.preventDefault(); s.focus(); s.select(); }
     }
-    if (e.key === 'Escape') { menu(false); closeDrawer(); }
+    if (e.key === 'Escape') { menu(false); closeDrawer(); closeMenus(); }
+  });
+  // Actions menus (<details class="menu">): close after a choice, on a click elsewhere and on Escape.
+  // Closed a moment later, so the chosen button still submits its form or opens its dialog first.
+  function closeMenus(except) {
+    document.querySelectorAll('details.menu[open]').forEach(function (d) { if (d !== except) d.removeAttribute('open'); });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target, own = t.closest && t.closest('details.menu');
+    var choice = own && t.closest('.menu-list') && t.closest('button, a');
+    setTimeout(function () { closeMenus(choice ? null : own); }, 0);
   });
 })();
 

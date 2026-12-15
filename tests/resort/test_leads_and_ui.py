@@ -237,5 +237,5 @@ def test_bookings_page_opens_on_confirmed(env):
     client, _ = login(app)
     first = client.get(f"{BASE}/bookings").text
     assert 'class="on">Confirmed' in first and "1 booking<" in first
-    every = client.get(f"{BASE}/bookings", params={"status": ""}).text
+    every = client.get(f"{BASE}/bookings", params={"status": "all"}).text
     assert "2 bookings" in every

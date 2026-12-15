@@ -105,7 +105,7 @@ def test_manager_sees_only_own_property(env):
     repo.create_hold(own, now_utc())
     repo.create_hold(other, now_utc())
     client, _ = login(app, "mgr@x.com", "manager-pass-1")
-    page = client.get(f"{BASE}/bookings").text
+    page = client.get(f"{BASE}/bookings?status=all").text  # holds: the list opens on Confirmed
     assert own.id in page and other.id not in page
     assert client.get(f"{BASE}/bookings/{other.id}").status_code == 404
     assert client.get(f"{BASE}/properties/{p2.id}").status_code == 404

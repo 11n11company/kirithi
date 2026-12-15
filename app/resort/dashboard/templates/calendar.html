@@ -21,6 +21,7 @@
   </form>
   <div class="seg"><a class="{{ 'on' if view == 'month' }}" href="?property_id={{ prop.id }}&room_type_id={{ rt_id }}&view=month&month={{ month_key }}">Month</a><a class="{{ 'on' if view == 'timeline' }}" href="?property_id={{ prop.id }}&room_type_id={{ rt_id }}&view=timeline&month={{ month_key }}">Timeline</a></div>
 </div>
+<div class="legend day-legend"><span><i class="dot s-full"></i>Fully booked</span><span><i class="dot s-busy"></i>Partly booked</span><span><i class="dot s-hold"></i>Waiting for payment</span><span><i class="dot s-free"></i>Free</span></div>
 <div class="legend"><span><i class="gchip g-paid">Name</i>Confirmed</span><span><i class="gchip g-hold">Name</i>Waiting for payment</span><span><i class="gchip g-checked_in">Name</i>In house</span></div>
 
 {% if view == 'month' %}
@@ -28,7 +29,7 @@
 <div class="cal-grid" id="cal-grid" data-prop="{{ prop.id }}" data-room="{{ rt_id }}">
   {% for wd in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="cal-wd{{ ' wk' if loop.index > 5 }}">{{ wd }}</div>{% endfor %}
   {% for week in weeks %}{% for c in week %}
-  <a class="cal-day s-{{ c.state }}{{ ' dim' if not c.in_month }}{{ ' today' if c.today }}{{ ' wk' if c.weekend }}{{ ' past' if c.past }}" href="{{ BASE }}/bookings?property_id={{ prop.id }}&date={{ c.day }}" data-date="{{ c.day }}"
+  <a class="cal-day s-{{ c.state }}{{ ' dim' if not c.in_month }}{{ ' today' if c.today }}{{ ' wk' if c.weekend }}{{ ' past' if c.past }}" href="{{ BASE }}/bookings?status=all&property_id={{ prop.id }}&date={{ c.day }}" data-date="{{ c.day }}"
      title="{{ c.day.strftime('%a %d %b') }}: {{ c.paid }} booked, {{ c.held }} held, {{ c.free }} free">
     <span class="num">{{ c.day.day }}</span>{% if c.in_house %}<span class="tag in-house" title="{{ c.in_house }} room(s) checked in">{{ c.in_house }} in</span>{% endif %}
     <span class="chips">{% for g in c.chips[:3] %}<span class="gchip g-{{ g.status }}">{{ g.name }}<em>{{ g.nights }}N</em></span>{% endfor %}
@@ -45,7 +46,7 @@
 <table><thead><tr><th class="sticky">Room type</th>{% for d in days %}<th class="{{ 'today' if d == today }}{{ ' wk' if d.weekday() in (4,5) }}">{{ d.day }}<small>{{ d.strftime('%a')[:2] }}</small></th>{% endfor %}</tr></thead><tbody>
 {% for row in rows %}<tr><th class="sticky">{{ row.rt.name }}<small>{{ row.rt.units }} room(s)</small></th>
 {% for c in row.cells %}<td class="{{ 'full' if c.free == 0 else 'booked' if c.booked else 'held' if c.held else 'free' }}">
-<a href="{{ BASE }}/bookings?property_id={{ prop.id }}&room_type_id={{ row.rt.id }}&date={{ c.day }}" title="{{ c.booked }} booked, {{ c.held }} held, {{ c.free }} free">{{ c.free if not (c.booked or c.held) else c.booked + c.held }}</a></td>{% endfor %}</tr>
+<a href="{{ BASE }}/bookings?status=all&property_id={{ prop.id }}&room_type_id={{ row.rt.id }}&date={{ c.day }}" title="{{ c.booked }} booked, {{ c.held }} held, {{ c.free }} free">{{ c.free if not (c.booked or c.held) else c.booked + c.held }}</a></td>{% endfor %}</tr>
 {% else %}<tr><td>{{ empty("No room types yet", "building", BASE ~ "/properties/" ~ prop.id, "Add a room type") }}</td></tr>{% endfor %}</tbody></table></div>
 <p class="muted">Each cell shows rooms free (green) or rooms taken (amber / blue). Click a cell to see its bookings.</p>
 {% endif %}

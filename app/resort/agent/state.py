@@ -80,6 +80,8 @@ class Enquiry:
     asked: dict[str, int] = field(default_factory=dict)  # field -> how many times code asked for it (e.g. {"stay": 1})
     touched_at: str | None = None  # last time the guest's message reached the enquiry (12 h of silence clears `asked`)
     companion_of: str | None = None  # the PAID package booking this companion enquiry belongs to (its adults are only the companion)
+    # this companion's own id (2026-12-13): a guest may add several companions to one paid booking, each its own booking
+    companion_id: str | None = None
     closed_booking: str | None = None  # the PAID booking that closed the last enquiry; the next request starts blank (late_pay)
 
     @property
@@ -210,7 +212,7 @@ class Enquiry:
                 "package_confirmed": self.package_confirmed,
                 "package_booking_id": self.package_booking_id, "bbq_kg": self.bbq_kg,
                 "asked": self.asked, "touched_at": self.touched_at, "closed_booking": self.closed_booking,
-                "companion_of": self.companion_of}
+                "companion_of": self.companion_of, "companion_id": self.companion_id}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> Enquiry:
@@ -239,7 +241,15 @@ class Enquiry:
                    package_booking_id=d.get("package_booking_id") or None, bbq_kg=int(d.get("bbq_kg") or 0),
                    asked={k: int(v) for k, v in (d.get("asked") or {}).items()}, touched_at=d.get("touched_at") or None,
                    closed_booking=d.get("closed_booking") or None,
-                   companion_of=d.get("companion_of") or None)
+                   companion_of=d.get("companion_of") or None, companion_id=d.get("companion_id") or None)
+
+    def companion_key(self) -> str | None:
+        """What this companion's package booking stores as companion_of: the paid booking's id and this companion's own
+        id, so a second companion on the same stay and dates is a new booking, never the first companion's (2026-12-13).
+        A companion enquiry saved before this change has no own id and keeps the paid booking's id."""
+        if not self.companion_of:
+            return None
+        return f"{self.companion_of}/{self.companion_id}" if self.companion_id else self.companion_of
 
     @classmethod
     def load(cls, repo: Any, phone: str) -> Enquiry:

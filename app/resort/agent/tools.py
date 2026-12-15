@@ -188,8 +188,8 @@ TOOL_SCHEMAS = [
         "any words ('pics?'). A general 'details' request is send_details, not this. kind: room_type (also pass "
         "room_type; a per-person stay name goes here too), resort, other_room, all_rooms, default (no room named), more. "
         "purpose: see = they only want to look (no availability check, never say free); consider = another room, "
-        "switching, or is it free (checks THEIR dates). No dates yet: photos go at once (only the room or stay they "
-        "named, else glimpses and one photo of each room type or stay), no availability check. It never switches "
+        "switching, or is it free (checks THEIR dates). No dates yet: photos go at once (the room or stay named, else "
+        "glimpses + one per room type), no availability check. It never switches "
         "their room: only a clear CHOICE ('take X', 'X venam') → update_enquiry room_picks.",
         {"type": "object", "properties": {
             "kind": {"type": "string", "enum": list(pp.KINDS)},
@@ -480,6 +480,28 @@ def _join(towns: list[str], word: str) -> str:
     return towns[0] if len(towns) == 1 else ", ".join(towns[:-1]) + f" {word} " + towns[-1]
 
 
+def package_records(bot: Any, phone: str, limit: int = 4) -> list[dict[str, Any]]:
+    """This chat's package bookings (Kanthalloor) that count: paid, or a hold whose link is still open. Newest check-in
+    first. Room bookings are listed elsewhere (list_bookings); without these a paid package looked like no booking at
+    all (live chat, 2026-12-13)."""
+    now = bot.clock.now()
+    rows = [pb for prop in bot.repo.list_properties(active_only=False)
+            for pb in bot.repo.list_package_bookings(prop.id) if pb.get("phone") == phone
+            and (pb.get("status") == "paid" or package_booking.is_live(pb, now))]
+    return sorted(rows, key=lambda pb: pb["check_in"], reverse=True)[:limit]
+
+
+def package_line(bot: Any, pb: dict[str, Any]) -> str:
+    """One GUEST RECORDS line for a package booking (no id, no link, no amount)."""
+    prop = bot.repo.get_property(pb["property_id"])
+    today = bot._today().isoformat()
+    when = "upcoming" if pb["check_in"] >= today else ("in progress" if pb["check_out"] > today else "past")
+    status = "PAID, confirmed" if pb["status"] == "paid" else "ON HOLD, waiting for payment"
+    who = ", a companion's booking" if pb.get("companion_of") else ""
+    return (f"- {pb['check_in']} to {pb['check_out']}, {bot._place_label(prop) if prop else '?'}, {pb.get('package_name', '')}"
+            f" ({pb.get('stay_name', '')}), {pb.get('adults')} adult(s){who}, {status}, {when}")
+
+
 def towns_and(bot: Any) -> str:
     """'Alleppey and Kanthalloor': the open resorts' towns."""
     return _join(open_towns(bot), "and")
@@ -497,38 +519,6 @@ PHOTO_PROBLEMS = {
     "room_not_free": lambda room: {"room_not_free_for_your_dates": room},
     "other_free": lambda room: {"also_free_for_your_dates": room},
 }
-
-
-def package_bookings_of(bot: Any, phone: str, limit: int = 5) -> list[dict[str, Any]]:
-    """This chat's per-person package bookings (Kanthalloor), newest first, as facts for the AI (live bug 2026-12-15:
-    after a paid package the AI saw no booking, so 'when to come there' started a new one). No booking id, no link.
-    Failed bookings and holds whose time ran out are left out."""
-    now, today = bot.clock.now(), bot._today()
-    rows = []
-    found = [pb for prop in bot.repo.list_properties(active_only=False)
-             for pb in bot.repo.list_package_bookings(prop.id) if pb.get("phone") == phone]
-    for pb in sorted(found, key=lambda p: p.get("created_at") or "", reverse=True):
-        status = pb.get("status", "")
-        live_hold = status == "hold" and bool(pb.get("hold_expires_at")) \
-            and datetime.fromisoformat(pb["hold_expires_at"]) > now
-        if status in ("failed", "expired") or (status == "hold" and not live_hold):
-            continue
-        prop = bot.repo.get_property(pb["property_id"])
-        ci, co = date.fromisoformat(pb["check_in"]), date.fromisoformat(pb["check_out"])
-        paid = int(pb.get("paid_amount") or 0)
-        row: dict[str, Any] = {
-            "place": bot._place_label(prop) if prop else "", "package": pb.get("package_name", ""),
-            "stay": pb.get("stay_name", ""), "check_in": ci.isoformat(), "check_out": co.isoformat(),
-            "adults": pb.get("adults"),
-            "status": "ON HOLD, waiting for payment" if status == "hold" else status_name(status, "en"),
-            "when": "upcoming" if ci >= today else ("in progress" if co > today else "past"),
-            "total": pb.get("total"), "paid": paid}
-        if status == "paid":
-            row["balance_at_property"] = int(pb.get("total") or 0) - paid
-        rows.append(row)
-        if len(rows) == limit:
-            break
-    return rows
 
 
 class AgentTools:
@@ -867,10 +857,14 @@ class AgentTools:
         paid = [pb for pb in self._paid_packages() if pb["check_out"] >= today.isoformat()]
         if not paid:
             return None
-        pb = max(paid, key=lambda b: b["check_in"])
+        # the guest's own paid booking, never an earlier companion's (2026-12-13: a second companion once looked like a
+        # copy of the first); only companion bookings paid → the paid booking they belong to
+        own = [pb for pb in paid if not pb.get("companion_of")]
+        pb = max(own or paid, key=lambda b: b["check_in"])
+        root = pb["id"] if not pb.get("companion_of") else str(pb["companion_of"]).split("/")[0]
         companion = Enquiry(language=cur.language, place=pb["property_id"], check_in=date.fromisoformat(pb["check_in"]),
                             check_out=date.fromisoformat(pb["check_out"]), adults=1, per_person=True,
-                            companion_of=pb["id"])
+                            companion_of=root, companion_id=packages.new_id("CP"))
         companion.save(self.bot.repo, self.phone)
         return companion
 
@@ -1587,7 +1581,7 @@ class AgentTools:
             # Under the guest's database lease (package_booking.confirm): an open booking for these dates is renewed or
             # its open link sent again; otherwise a new hold and link. Nothing is confirmed here.
             pb, reused = package_booking.confirm(bot, prop, pkg, stay, phone=phone, guest_name=name,
-                                                 companion_of=enq.companion_of,
+                                                 companion_of=enq.companion_key(),
                                                  check_in=enq.check_in, check_out=enq.check_out, adults=enq.adults,
                                                  bbq_kg=enq.bbq_kg or 0, now=now, contact=mobile)
         except LeaseBusy:
@@ -1782,12 +1776,19 @@ class AgentTools:
             named = room_type if kind == "room_type" else ""
             if prop.pricing == PER_PERSON:
                 facts = self._stay_samples(prop, named)
-            elif named:
-                facts = self._photos(view, prop, "room_type", named, lang)
+            elif named or kind in ("resort", "more"):  # only what they asked for: that room, the resort, the next ones
+                facts = self._photos(view, prop, kind, named, lang)
             else:
                 facts = self._glimpses(view, prop, lang)
+                if not facts["photos"]:  # glimpses all sent / nothing uploaded: the owner's 'already sent' facts
+                    facts = self._photos(view, prop, kind, room_type, lang)
             facts = {**facts, "dates_missing": True, "availability_checked": False}
-            note = GLIMPSE_NOTE if "problem" not in facts else "Call again with a room type or stay from FACTS."
+            if "problem" in facts:
+                note = "Call again with a room type or stay from FACTS."
+            elif facts.get("photos"):
+                note = GLIMPSE_NOTE
+            else:
+                note = SENT_NOTE + " Availability was NOT checked; ask once for their dates and number of adults."
         elif purpose == "see":  # dates known, they only want to look: no availability check
             facts = {**self._photos(view, prop, kind, room_type, lang), "availability_checked": False}
             note = "Photos only: availability was NOT checked, so never say free or available."
@@ -2578,7 +2579,17 @@ class AgentTools:
             if b.status == "paid" and b.check_in >= today and (terms := cancellation_terms(prop, b, today)):
                 row["if_cancelled_today"] = terms  # the owner's policy, worked out in code
             rows.append(row)
-        rows += package_bookings_of(bot, self.phone)  # per-person packages (Kanthalloor) are bookings too
+        for pb in package_records(bot, self.phone):  # Kanthalloor packages (2026-12-13: they were missing here)
+            prop = bot.repo.get_property(pb["property_id"])
+            row = {"place": bot._place_label(prop) if prop else "", "check_in": pb["check_in"],
+                   "check_out": pb["check_out"], "package": pb.get("package_name", ""), "stay": pb.get("stay_name", ""),
+                   "adults": pb.get("adults"), "status": status_name(pb["status"], "en"), "total": pb.get("total"),
+                   "paid": pb.get("paid_amount", 0), "balance_at_property": pb.get("balance")}
+            if pb.get("companion_of"):
+                row["companion_booking"] = True
+            if pb["status"] == "hold":
+                row["payment_link_open"] = True
+            rows.append(row)
         facts = {"bookings": rows} if rows else {"bookings": [], "info": "this guest has no booking yet"}
         return self._result(True, facts, start, enq,
                             "Read only. Say only what was asked. A cancellation: state only the charge in if_cancelled_today "

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import secrets
 import threading
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -116,21 +116,37 @@ templates.env.filters["rupees"] = lambda n: f"₹{int(n or 0):,}"
 templates.env.filters["urlq"] = lambda s: quote(str(s), safe="")
 
 
-def ist(value: datetime | None, fmt: str = "%d %b %Y, %I:%M %p") -> str:
-    """A stored UTC time shown in Indian time."""
+def ist(value: datetime | str | None, fmt: str = "%d %b %Y, %I:%M %p") -> str:
+    """A stored UTC time shown in Indian time (package bookings keep their times as ISO text)."""
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError:
+            return value
     return value.astimezone(IST).strftime(fmt).lstrip("0") + " IST" if value else ""
+
+
+def day(value: date | str | None, fmt: str = "%a, %d %b %Y") -> str:
+    """A date (or ISO date text) as 'Fri, 11 Dec 2026'."""
+    if isinstance(value, str):
+        try:
+            value = date.fromisoformat(value[:10])
+        except ValueError:
+            return value
+    return value.strftime(fmt) if value else ""
 
 
 def _asset_version() -> str:
     """Changes whenever the stylesheet or script file changes (a new deploy), so browsers never show an old design."""
     try:
-        return str(int(max((HERE / "static" / name).stat().st_mtime for name in ("app.css", "frappe.css", "premium.css", "pages.css", "app.js"))))
+        return str(int(max((HERE / "static" / name).stat().st_mtime for name in ("app.css", "frappe.css", "pages.css", "desk.css", "app.js"))))
     except OSError:
         return "1"
 
 
 templates.env.globals["ASSET_V"] = _asset_version()
 templates.env.filters["ist"] = ist
+templates.env.filters["day"] = day
 templates.env.filters["method_label"] = method_label
 templates.env.globals["METHODS"] = METHODS
 templates.env.globals["DESK_METHODS"] = DESK_METHODS

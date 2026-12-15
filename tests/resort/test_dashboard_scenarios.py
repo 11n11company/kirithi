@@ -255,7 +255,7 @@ def test_bookings_list_pages_100_at_a_time(env, monkeypatch):
     monkeypatch.setattr(dash_routes, "BOOKINGS_PER_PAGE", 2)
     ids = [make(repo, p1, rt1, day=d, nights=1, name=f"G{d}").id for d in (5, 7, 9)]
     client, _ = login(app)
-    first, second = client.get(f"{BASE}/bookings").text, client.get(f"{BASE}/bookings?page=2").text
+    first, second = client.get(f"{BASE}/bookings?status=all").text, client.get(f"{BASE}/bookings?status=all&page=2").text
     assert "page 1 of 2" in first and "Next" in first and "page 2 of 2" in second
     assert sum(i in first for i in ids) == 2 and sum(i in second for i in ids) == 1
 

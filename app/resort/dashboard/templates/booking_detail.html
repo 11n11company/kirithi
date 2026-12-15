@@ -1,51 +1,63 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_head, pill, csrf_field, icon, method_chip, id_chip %}
-{% block title %}{{ b.id }} · Resort Desk{% endblock %}
+{% block title %}{{ b.guest_name or b.guest_phone }} · {{ b.id }} · Resort Desk{% endblock %}
+{% block crumb %}{{ b.guest_name or b.guest_phone }}{% endblock %}
 {% macro copy(text) -%}<button type="button" class="copy" data-copy="{{ text }}" title="Copy" aria-label="Copy">{{ icon('copy') }}</button>{%- endmacro %}
 {% macro act(action, label, cls='btn') -%}
 <form method="post" action="{{ BASE }}/bookings/{{ b.id }}/action">{{ csrf_field(csrf) }}<input type="hidden" name="action" value="{{ action }}"><button class="{{ cls }}">{{ label }}</button></form>
 {%- endmacro %}
 {% block content %}
-{# Booking details in the owner's reference style (2026-11-18): name + status, one summary strip, info cards, activity #}
-<div class="bd-head">
-  <div class="bd-title"><h1>#{{ b.guest_name or b.guest_phone }}</h1>{{ pill(b.status) }}{{ id_chip(id_state) if b.status in ('paid','checked_in','checked_out') }}</div>
-  <div class="actions">
-    {% if b.status == 'paid' %}<button type="button" class="btn primary" data-open="checkin-dialog">{{ icon('door') }} Check in</button>{% endif %}
-    {% if b.status == 'checked_in' %}<button type="button" class="btn primary" data-open="checkout-dialog">{{ icon('door') }} Check out</button>{% endif %}
-    {% if b.status in ('paid','checked_in','checked_out') %}<button type="button" class="btn" data-open="idperson-dialog">{{ icon('id') }} ID shown in person</button>{% endif %}
+{# Booking page as a Frappe form (2026-12-15): title + status, ONE main action for the status, everything else in
+   Actions; the stay in one band; payment, bill, IDs and notes in the main column; guest and activity on the side. #}
+{% set unpaid_hold = b.status == 'hold' and not b.paid_amount %}
+{% set can_pay = b.status not in ('cancelled', 'expired', 'failed') and f.balance > 0 %}
+{% set pay_label = 'Record balance payment' if b.paid_amount else 'Record payment' %}
+<div class="ph-bar">
+  <div>
+    <div class="ph-title"><h1>{{ b.guest_name or b.guest_phone }}</h1>{{ pill(b.status) }}{{ id_chip(id_state) if b.status in ('paid','checked_in','checked_out') }}</div>
+    <span class="ph-sub"><span class="mono">{{ b.id }}</span>{% if prop %} · {{ prop.name }}{% endif %} · booked {{ b.created_at|ist }}</span>
+  </div>
+  <div class="ph-actions">
+    <details class="menu"><summary class="btn outline">Actions <span aria-hidden="true">▾</span></summary>
+      <div class="menu-list">
+        {% if can_pay and b.status not in ('hold',) %}<button type="button" data-open="pay-dialog">{{ icon('cash') }} {{ pay_label }}</button>{% endif %}
+        {% if unpaid_hold %}<button type="button" data-open="discount-dialog">{{ icon('tag') }} Give discount</button>
+        <button type="button" data-open="advance-dialog">{{ icon('cash') }} Change advance</button>{% endif %}
+        {% if b.status in ('hold', 'expired', 'failed') %}<form method="post" action="{{ BASE }}/bookings/{{ b.id }}/action">{{ csrf_field(csrf) }}<input type="hidden" name="action" value="resend_link"><button>{{ icon('whatsapp') }} Resend payment link</button></form>{% endif %}
+        {% if left_to_refund > 0 and b.status in ('cancelled', 'checked_in', 'checked_out') %}<button type="button" data-open="refund-dialog">{{ icon('cash') }} Record refund</button>{% endif %}
+        {% if b.status in ('paid','checked_in','checked_out') %}<button type="button" data-open="idperson-dialog">{{ icon('id') }} ID shown in person</button>{% endif %}
+        {% if can_charge %}<a href="#bill">{{ icon('plus') }} Add an extra to the bill</a>{% endif %}
+        <a href="{{ BASE }}/conversations/{{ b.guest_phone|urlq }}">{{ icon('whatsapp') }} Open WhatsApp chat</a>
+        {% if b.status in ('hold', 'paid') %}<hr><button type="button" class="danger" data-open="cancel-dialog">{{ icon('x') }} Cancel booking</button>{% endif %}
+      </div></details>
+    {% if b.status == 'paid' %}<button type="button" class="btn primary" data-open="checkin-dialog">{{ icon('door') }} Check in</button>
+    {% elif b.status == 'checked_in' %}<button type="button" class="btn primary" data-open="checkout-dialog">{{ icon('door') }} Check out</button>
+    {% elif can_pay %}<button type="button" class="btn primary" data-open="pay-dialog">{{ icon('cash') }} {{ pay_label }}</button>{% endif %}
   </div>
 </div>
 
-<section class="bd-strip">
-  <div class="bd-cells">
-    <div><small>Check in</small><b>{{ b.check_in.strftime('%d %b %Y') }}</b>{% if prop %}<span>from {{ shown_in or 'time not set' }}</span>{% endif %}</div>
-    <div><small>Check out</small><b>{{ b.check_out.strftime('%d %b %Y') }}</b>{% if prop %}<span>by {{ shown_out or 'time not set' }}</span>{% endif %}</div>
-    <div><small>Nights</small><b>{{ b.nights }}</b></div>
-    <div><small>Room</small><b>{{ rt.name if rt else '' }}{% if b.rooms > 1 %} × {{ b.rooms }}{% endif %}</b>{% if b.room_numbers %}<span>#{{ b.room_numbers }}</span>{% endif %}</div>
-    <div><small>Guests</small><b>{{ b.adults }} adults{% if b.children %}, {{ b.children }} children{% endif %}</b></div>
-    <div><small>Total</small><b>{{ f.bill_total|rupees }}</b></div>
-    <div><small>Payment</small><b>{{ 'Paid' if f.balance == 0 and f.net_paid else ('Advance paid' if f.net_paid else 'Unpaid') }}</b></div>
-  </div>
-  <div class="bd-foot"><span>Booking <b class="mono">{{ b.id }}</b>{% if prop %} · {{ prop.name }}{% endif %}</span>
-    {% if b.status == 'hold' and b.payment_link_url %}<span>Payment link: <a href="{{ b.payment_link_url }}" target="_blank" rel="noopener">{{ b.payment_link_url }}</a></span>{% endif %}
-    {% if b.cancel_reason %}<span>Cancelled because: {{ b.cancel_reason }}</span>{% endif %}</div>
-</section>
+{% if b.cancel_reason %}<div class="callout warn" style="margin-bottom:16px">Cancelled because: {{ b.cancel_reason }}</div>{% endif %}
 
-<div class="bd-grid">
-<div class="bd-main">
-<section class="card"><h3>Guest information</h3>
-  <div class="bd-person"><span class="mg-av">{{ (b.guest_name or '?')[:1]|upper }}</span><b>{{ b.guest_name or 'Guest' }}</b></div>
-  <dl class="bd-kv"><dt>Phone number</dt><dd><a href="{{ BASE }}/guests/{{ b.guest_phone|urlq }}">{{ b.guest_phone }}</a></dd>
-  <dt>WhatsApp chat</dt><dd><a href="{{ BASE }}/conversations/{{ b.guest_phone|urlq }}">Open chat</a></dd>
-  <dt>Language</dt><dd>{{ b.language }}</dd>
-  <dt>Booked on</dt><dd>{{ b.created_at|ist }}</dd></dl>
-</section>
-<section class="card"><h3>Payment</h3>
-  <div class="money-strip">
+<div class="stay-band">
+  <div><small>Check in</small><b>{{ b.check_in.strftime('%a, %d %b %Y') }}</b>{% if prop %}<span>{{ 'from ' ~ shown_in if shown_in else 'Time not set' }}</span>{% endif %}</div>
+  <div><small>Check out</small><b>{{ b.check_out.strftime('%a, %d %b %Y') }}</b>{% if prop %}<span>{{ 'by ' ~ shown_out if shown_out else 'Time not set' }}</span>{% endif %}</div>
+  <div><small>Room</small><b title="{{ rt.name if rt else '' }}">{{ rt.name if rt else '' }}{% if b.rooms > 1 %} × {{ b.rooms }}{% endif %}</b><span>{% if b.room_numbers %}#{{ b.room_numbers }}{% else %}{{ b.nights }} night{{ 's' if b.nights != 1 }}{% endif %}</span></div>
+  <div><small>Guests</small><b>{{ b.adults }} adult{{ 's' if b.adults != 1 }}{% if b.children %}, {{ b.children }} child{{ 'ren' if b.children != 1 }}{% endif %}</b><span>{{ b.nights }} night{{ 's' if b.nights != 1 }}</span></div>
+</div>
+
+<div class="doc">
+<div class="doc-main">
+<section class="card"><div class="card-head"><h3>Payment</h3>{% if b.status == 'hold' and b.payment_link_url %}<a class="btn sm outline" href="{{ b.payment_link_url }}" target="_blank" rel="noopener">Open payment link</a>{% endif %}</div>
+  <div class="money3">
     <div><small>Bill total</small><b>{{ f.bill_total|rupees }}</b></div>
     <div><small>Paid</small><b class="ok">{{ f.net_paid|rupees }}</b></div>
     <div><small>Balance at property</small><b class="{{ 'warn' if f.balance else 'ok' }}">{{ f.balance|rupees }}</b></div>
   </div>
+  {% if payments %}<p class="sec-title" style="margin-top:16px">Payments received</p>
+  <ul class="pay-list">{% for p in payments %}<li><span><b>{{ p.amount|rupees }}</b> · {{ p.method|method_label }}<small class="block">{{ p.at|ist if p.at else '' }} · ref <code>{{ p.ref }}</code>{% if p.by %} · {{ p.by }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</small></span>
+    <a class="btn sm outline" href="{{ BASE }}/bookings/{{ b.id }}/receipt/{{ p.n }}" target="_blank" rel="noopener">Receipt</a></li>{% endfor %}</ul>{% endif %}
+  {% if refund_list %}<p class="sec-title" style="margin-top:16px">Refunds</p>
+  <ul class="pay-list">{% for r in refund_list %}<li><span><b>{{ r.amount|rupees }}</b> · {{ refund_methods.get(r.method, r.method) }}<small class="block">{{ r.at|ist }} · ref <code>{{ r.ref }}</code>{% if r.by %} · {{ r.by }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</small></span></li>{% endfor %}</ul>{% endif %}
   <details class="more"><summary>Payment details</summary>{# folded away (owner, 2026-11-18): opens on a click #}
   <dl class="kv">
     <dt>Payment status</dt><dd>{% if b.paid_amount %}{{ pill('paid') }}{% else %}{{ pill(b.status) }}{% endif %}</dd>
@@ -62,38 +74,14 @@
     <dt>Paid at</dt><dd>{{ b.paid_at|ist or '—' }}</dd>
     <dt>Received by</dt><dd>{{ b.received_by or ('Cashfree (automatic)' if b.payment_method == 'online' else '—') }}</dd>
   </dl></details>
-  {% if payments %}<h3>Payments received</h3>
-  <ul class="history">{% for p in payments %}<li><span>{{ p.at|ist if p.at else '' }} · {{ p.method|method_label }} · <b>{{ p.amount|rupees }}</b> · ref <code>{{ p.ref }}</code>{% if p.by %} · {{ p.by }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span> <a class="mini" href="{{ BASE }}/bookings/{{ b.id }}/receipt/{{ p.n }}" target="_blank" rel="noopener">Receipt</a></li>{% endfor %}</ul>{% endif %}
-  {% if refund_list %}<h3>Refunds</h3>
-  <ul class="history">{% for r in refund_list %}<li>{{ r.at|ist }} · {{ refund_methods.get(r.method, r.method) }} · <b>{{ r.amount|rupees }}</b> · ref <code>{{ r.ref }}</code>{% if r.by %} · {{ r.by }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</li>{% endfor %}</ul>{% endif %}
-  <div class="btn-row">
-  {% if b.status not in ('cancelled', 'expired', 'failed') and f.balance > 0 %}
-    <button type="button" class="btn primary" data-open="pay-dialog">{{ icon('cash') }} {{ 'Record balance payment' if b.paid_amount else 'Record payment' }}</button>
-  {% endif %}
-  {% if b.status == 'hold' and not b.paid_amount %}<button type="button" class="btn" data-open="discount-dialog">{{ icon('tag') }} Give discount</button>{% endif %}
-  {% if b.status == 'hold' and not b.paid_amount %}<button type="button" class="btn" data-open="advance-dialog">{{ icon('cash') }} Change advance</button>{% endif %}
-  {% if b.status in ('hold', 'expired', 'failed') %}{{ act('resend_link', 'Resend payment link') }}{% endif %}
-  {% if left_to_refund > 0 and b.status in ('cancelled', 'checked_in', 'checked_out') %}
-    <button type="button" class="btn" data-open="refund-dialog">Record refund</button>
-  {% endif %}
-  {% if b.status in ('hold', 'paid') %}
-    <button type="button" class="btn danger" data-open="cancel-dialog">Cancel booking</button>
-  {% endif %}
-  </div>
 </section>
-</div>
-<aside class="bd-side"><section class="card"><h3>Activity</h3>
-  <ul class="bd-activity">{% for at, text in timeline %}<li><span class="bd-dot">{{ icon('bolt') }}</span><div><p>{{ text }}</p>{% if at %}<small>{{ at|ist }}</small>{% endif %}</div></li>{% endfor %}</ul>
-</section></aside>
-</div>
 
 <section class="card" id="bill">
-  <div class="card-head"><div><h3>Guest bill</h3></div>
-</div>
-  <div class="table-wrap"><table class="list bill"><tbody>
+  <div class="card-head"><h3>Guest bill</h3></div>
+  <table class="bill"><tbody>
   {% for l in f.lines %}<tr class="{{ l.kind }}"><td><b>{{ l.label }}</b><small class="block">{{ l.detail }}{% if l.at %} · {{ l.at|ist }}{% endif %}{% if l.by %} · {{ l.by }}{% endif %}</small></td>
     <td class="r">{{ l.amount|rupees if l.amount >= 0 else '− ' ~ ((-l.amount)|rupees) }}</td>
-    <td class="r narrow">{% if l.charge_id and can_charge %}<form method="post" action="{{ BASE }}/bookings/{{ b.id }}/charges/{{ l.charge_id }}/delete">{{ csrf_field(csrf) }}<button class="btn ghost sm" data-confirm="Remove this from the bill?" aria-label="Remove">{{ icon('x') }}</button></form>{% endif %}</td></tr>{% endfor %}
+    <td class="r" style="width:40px">{% if l.charge_id and can_charge %}<form method="post" action="{{ BASE }}/bookings/{{ b.id }}/charges/{{ l.charge_id }}/delete">{{ csrf_field(csrf) }}<button class="icon-btn" data-confirm="Remove this from the bill?" aria-label="Remove">{{ icon('x') }}</button></form>{% endif %}</td></tr>{% endfor %}
   {% if f.gst_pct %}<tr class="sum"><td>Subtotal (without GST)</td><td class="r">{{ f.subtotal|rupees }}</td><td></td></tr>
   <tr class="sum"><td>CGST {{ (f.gst_pct / 2)|round(1) }}%</td><td class="r">{{ f.cgst|rupees }}</td><td></td></tr>
   <tr class="sum"><td>SGST {{ (f.gst_pct / 2)|round(1) }}%</td><td class="r">{{ f.sgst|rupees }}</td><td></td></tr>{% endif %}
@@ -103,9 +91,9 @@
   {% if b.status == 'cancelled' %}<tr class="total"><td>Kept by the resort (cancellation)</td><td class="r">{{ f.retained|rupees }}</td><td></td></tr>
   {% else %}<tr class="total {{ 'due' if f.balance else 'clear' }}"><td>{{ 'Balance due' if f.balance else 'Nothing due' }}</td><td class="r">{{ f.balance|rupees }}</td><td></td></tr>{% endif %}
   {% if f.credit %}<tr class="sum"><td>Credit to return to the guest</td><td class="r">{{ f.credit|rupees }}</td><td></td></tr>{% endif %}
-  </tbody></table></div>
+  </tbody></table>
   {% if can_charge %}
-  <h3>Add an extra</h3>
+  <p class="sec-title" style="margin-top:18px">Add an extra</p>
   <div class="quick-extras">
     {% for cat, text in [('food','Breakfast'),('food','Lunch'),('food','Dinner'),('activity','Campfire'),('activity','Safari'),('laundry','Laundry'),('extra_bed','Extra bed'),('transport','Taxi')] %}<button type="button" class="chip-btn" data-extra="{{ cat }}|{{ text }}">{{ text }}</button>{% endfor %}
   </div>
@@ -120,12 +108,12 @@
 
 {% if b.status in ('paid', 'checked_in', 'checked_out') %}
 <section class="card" id="ids"><div class="card-head"><div><h3>ID proofs</h3><p class="muted">Sent by the guest on WhatsApp after paying. Only staff who are logged in can open them. They are deleted automatically a month after check-out.</p></div>
-  <button type="button" class="btn" data-open="idperson-dialog">ID shown in person</button></div>
-  {% if proofs %}<div class="table-wrap"><table class="list"><thead><tr><th>Guest</th><th>ID</th><th>Status</th><th>Received</th><th>Auto-deletes</th><th></th></tr></thead><tbody>
+  <button type="button" class="btn sm outline" data-open="idperson-dialog">ID shown in person</button></div>
+  {% if proofs %}<div class="mg-table"><table><thead><tr><th>Guest</th><th>ID</th><th>Status</th><th>Received</th><th>Auto-deletes</th><th></th></tr></thead><tbody>
   {% for p in proofs %}<tr><td>Guest {{ p.guest_no }}</td><td>{{ id_types.get(p.id_type, 'Promised for check-in' if p.id_type == 'later' else p.id_type) }}{% if p.last4 %}<small class="block">ending {{ p.last4 }}</small>{% endif %}</td>
     <td>{{ id_chip(p.status) }}{% if p.verified_by %}<small class="block">{{ p.verified_by }}</small>{% endif %}</td><td>{{ p.received_at|ist }}</td><td>{{ p.delete_after.strftime('%d %b %Y') if p.delete_after else 'a month after check-out' }}</td>
-    <td class="r"><div class="btn-row tight">
-      {% if p.mime %}<a class="btn sm" href="{{ BASE }}/bookings/{{ b.id }}/id/{{ p.id }}/view" target="_blank" rel="noopener">View</a>{% endif %}
+    <td class="r"><div class="btn-row" style="margin:0;justify-content:flex-end">
+      {% if p.mime %}<a class="btn sm outline" href="{{ BASE }}/bookings/{{ b.id }}/id/{{ p.id }}/view" target="_blank" rel="noopener">View</a>{% endif %}
       {% if p.status != 'verified' %}<form method="post" action="{{ BASE }}/bookings/{{ b.id }}/id/{{ p.id }}/status">{{ csrf_field(csrf) }}<input type="hidden" name="status" value="verified"><button class="btn sm primary">Verify</button></form>{% endif %}
       {% if p.status != 'rejected' %}<form method="post" action="{{ BASE }}/bookings/{{ b.id }}/id/{{ p.id }}/status">{{ csrf_field(csrf) }}<input type="hidden" name="status" value="rejected"><button class="btn sm danger" data-confirm="Reject this ID?">Reject</button></form>{% endif %}
     </div></td></tr>{% endfor %}</tbody></table></div>
@@ -135,8 +123,24 @@
 
 <section class="card"><h3>Notes</h3>
   {% if b.notes %}<pre class="notes">{{ b.notes }}</pre>{% endif %}
-  <form method="post" action="{{ BASE }}/bookings/{{ b.id }}/action" class="inline-form">{{ csrf_field(csrf) }}<input type="hidden" name="action" value="note"><input name="note" placeholder="Add a note for the team" required><button class="btn">Add note</button></form>
+  <form method="post" action="{{ BASE }}/bookings/{{ b.id }}/action" class="inline-form">{{ csrf_field(csrf) }}<input type="hidden" name="action" value="note"><input name="note" placeholder="Add a note for the team" required><button class="btn outline">Add note</button></form>
 </section>
+</div>
+
+<aside class="doc-side">
+<section class="card">
+  <div class="guest-card"><span class="av">{{ (b.guest_name or '?')[:1]|upper }}</span><div><b>{{ b.guest_name or 'Guest' }}</b><small>{{ b.guest_phone }}</small></div></div>
+  <dl class="kvl"><dt>Language</dt><dd>{{ b.language }}</dd><dt>Booked on</dt><dd>{{ b.created_at|ist }}</dd>{% if prop %}<dt>Property</dt><dd>{{ prop.name }}</dd>{% endif %}</dl>
+  <div class="side-links">
+    <a class="btn outline" href="{{ BASE }}/conversations/{{ b.guest_phone|urlq }}">{{ icon('whatsapp') }} Open WhatsApp chat</a>
+    <a class="btn outline" href="{{ BASE }}/guests/{{ b.guest_phone|urlq }}">{{ icon('users') }} Guest profile</a>
+  </div>
+</section>
+<section class="card"><h3>Activity</h3>
+  <ul class="timeline">{% for at, text in timeline %}<li><p>{{ text }}</p>{% if at %}<small>{{ at|ist }}</small>{% endif %}</li>{% endfor %}</ul>
+</section>
+</aside>
+</div>
 
 <dialog id="pay-dialog" class="modal">
   <form method="post" action="{{ BASE }}/bookings/{{ b.id }}/action" class="modal-body">{{ csrf_field(csrf) }}<input type="hidden" name="action" value="record_payment">

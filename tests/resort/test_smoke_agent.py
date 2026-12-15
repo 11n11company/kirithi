@@ -317,10 +317,12 @@ def test_label_sets_put_the_shared_photos_under_the_first_label():
 # --------------------------------------------------------------------------- G. photos vs availability
 
 
-def test_photos_before_dates_get_the_form_not_photos(pw):
+def test_photos_before_dates_go_at_once_without_an_availability_check(pw):
+    # owner, 2026-12-13 (replaces 2026-11-26 "no dates -> the form first, no photos")
     call(pw, "update_enquiry", {"place": "Alleppey"}, said="Alleppey")
     res, sent = call(pw, "send_photos", {"kind": "default", "purpose": "see"}, said="photos")
-    assert res["facts"]["dates_missing"] and res["facts"]["photos"] == 0 and sent == []
+    assert res["facts"]["dates_missing"] and res["facts"]["photos"] > 0
+    assert res["facts"]["availability_checked"] is False and any(k.startswith("photos:") for k in keys(sent))
 
 
 def test_photos_insisted_on_before_dates_are_sent(pw):

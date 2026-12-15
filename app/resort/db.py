@@ -523,7 +523,8 @@ class ResortRepo:
     def find_open_package(self, property_id: str, phone: str, stay_id: str, check_in: str, check_out: str,
                           companion_of: str | None = None) -> dict[str, Any] | None:
         """The guest's newest package booking for these exact dates that is not cancelled (so it is renewed, not doubled).
-        A companion's booking (companion_of = the paid booking id) is looked up apart from the guest's own bookings."""
+        A companion's booking (companion_of = the paid booking id and the companion's own id) is looked up apart from the
+        guest's own bookings and from every other companion's booking."""
         rows = self._all("SELECT data FROM package_bookings WHERE property_id=? AND phone=? AND stay_id=? AND check_in=? "
                          "AND check_out=? AND status != 'cancelled' AND companion_of=? ORDER BY rowid DESC LIMIT 1",
                          (property_id, phone, stay_id, check_in, check_out, companion_of or ""))
