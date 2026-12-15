@@ -149,7 +149,7 @@ def test_no_stay_switched_on_never_sends_a_blank_stay_question(world):
                                            "adults": 2}, said="Kanthalloor 10 nov to 12 nov 2 persons")
     assert res["facts"]["problem"] == "no stay type is switched on"
     assert not any("team will confirm" in text for _, text, _ in sent)
-    assert not any("Which stay would you like" in text for _, text, _ in sent)
+    assert not any("Which one do you prefer" in text for _, text, _ in sent)
     assert not any(text.rstrip().endswith(": ?") for _, text, _ in sent)
 
 
@@ -232,3 +232,51 @@ def test_package_knowledge_is_in_the_facts_every_turn(world):
     assert "PACKAGE KNOWLEDGE" in facts
     assert "PACKAGE 'Package 2N' (2 night(s) / 3 days):" in facts and "Tea walk" in facts
     assert "STAY 'Tent' (" in facts and "Tent stay" in facts
+
+
+# ----------------------------------------------------------------------------- the owner's order (2026-12-15)
+
+def stays_with_photos(w, n=5):
+    """Kanthalloor with n photos for each stay and the food menu (common text) saved."""
+    from test_agent_photos import PNG
+    from app.resort import photos as ph
+    doc = setup(w)
+    for st in doc["stays"]:
+        st["photos"] = [{"ref": ph.save_photo(PNG + st["name"].encode() + bytes([i])), "caption": ""} for i in range(n)]
+    doc["common_text"] = "Food menu"
+    w.repo.save_property(replace(prop(w), packages=doc))
+    return doc, packages.package_for(doc, 2), packages.stay_for(doc, "Tent"), packages.stay_for(doc, "A-Frame")
+
+
+DATES = {"place": "Kanthalloor", "check_in": CI.isoformat(), "check_out": CO.isoformat(), "adults": 2}
+
+
+def test_dates_send_the_package_then_every_photo_of_each_stay_then_the_question_then_the_glimpse(world):
+    """Owner, 2026-12-15: dates and adults known -> the package for the nights (description, itinerary, food menu), ALL
+    photos of each free stay under its name, then 'Which one do you prefer ?'. The pick -> the price glimpse and the
+    name / mobile ask; the payment link follows the name and mobile number (no 'yes')."""
+    w = world
+    doc, pkg, tent, aframe = stays_with_photos(w)
+    res, sent = call(w, "update_enquiry", DATES, said="Kanthalloor 10 nov to 12 nov 2 persons")
+    assert [k for k, _, _ in sent] == [f"package:{pkg['id']}", f"itinerary:{pkg['id']}", "common_data",
+                                       f"stay_label:{tent['id']}", f"stay_photos:{tent['id']}",
+                                       f"stay_label:{aframe['id']}", f"stay_photos:{aframe['id']}", "ask_stay"]
+    assert len(sent[4][2]) == len(sent[6][2]) == 5 and sent[-1][1] == "Which one do you prefer ?\nTent or A-Frame"
+    assert res["next_step"] == "ask_stay"
+    res, sent = call(w, "update_enquiry", {**DATES, "stay_type": "A-Frame"}, said="A-Frame")
+    assert [k for k, _, _ in sent] == ["pkg_summary", "ask_contact"]  # no package or photos again
+    assert res["facts"]["stay"] == "A-Frame" and "yes" not in res["note"].lower().replace("never ask for a yes", "")
+
+
+def test_a_full_stay_is_said_and_the_free_one_goes_ahead(world):
+    """Owner, 2026-12-15: one stay full for the dates -> code says so and refers the free one: its photos, the glimpse."""
+    w = world
+    doc, pkg, tent, aframe = stays_with_photos(w)
+    for i in range(3):  # all 3 A-Frames are taken on these dates
+        book(w, "A-Frame", phone=f"+9190000000{i}")
+    res, sent = call(w, "update_enquiry", {**DATES, "stay_type": "A-Frame"}, said="Kanthalloor A-Frame 10 to 12 nov 2 persons")
+    keys = [k for k, _, _ in sent]
+    assert keys == [f"package:{pkg['id']}", f"itinerary:{pkg['id']}", "common_data", "stay_notice",
+                    f"stay_label:{tent['id']}", f"stay_photos:{tent['id']}", "pkg_summary", "ask_contact"]
+    assert sent[3][1] == "Sorry, A-Frame is not available for your dates. Tent is available."
+    assert res["facts"]["stay"] == "Tent"

@@ -72,7 +72,7 @@ def test_stay_question_is_asked_once_then_stops_without_unclear_reply():
     enq = Enquiry()
     assert tools._ask_stay_once(enq, ["A-Frame", "Tent"], False) is True
     assert enq.asked == {"stay": 1}
-    assert tools.out.texts == ["Which stay would you like: A-Frame or Tent?"]
+    assert tools.out.texts == ["Which one do you prefer ?\nA-Frame or Tent"]  # the owner's words
     # a later message with no stay and no unclear flag: no question again
     tools.out = _Out()
     assert tools._ask_stay_once(enq, ["A-Frame", "Tent"], False) is False
