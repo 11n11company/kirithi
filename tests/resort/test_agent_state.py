@@ -160,7 +160,7 @@ def test_an_outbox_with_no_senders_does_not_crash():
 
 
 def test_agent_mode_defaults_to_old(monkeypatch):
-    monkeypatch.delenv("AGENT_MODE", raising=False)
+    monkeypatch.setenv("AGENT_MODE", "")  # empty, not deleted: load_resort_config re-reads .env, which may set it
     assert load_resort_config().agent_mode == "old"
 
 

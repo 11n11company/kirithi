@@ -22,6 +22,7 @@ def _ignore_local_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT_TEST_PHONES", "")  # the owner-test allowlist and staff override never leak into tests
     monkeypatch.setenv("STAFF_ALERT_PHONES", "")
     monkeypatch.setenv("AGENT_PHOTO_GAP_S", "0")  # no 1 s wait after photos in tests
+    monkeypatch.setenv("AGENT_MODE", "")  # empty = the default 'old'; tests that need the agent set it themselves
 
 
 @pytest.fixture
