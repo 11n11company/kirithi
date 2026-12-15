@@ -208,7 +208,8 @@ TOOL_SCHEMAS = [
         "send_details",
         "The guest wants details about the resort in general, in any words or language ('details', 'tell me about the "
         "resort', 'what do you have', 'more info', 'about the property'). Code sends the glimpse (once per chat) and the "
-        "resort's general photos not sent yet. No availability check, no price, no form. Per-person resorts: details of "
+        "resort's general photos not sent yet (a per-person resort: its photos and one photo of each stay, and the result "
+        "gives each stay's rate per person). No availability check, no form. Per-person resorts: details of "
         "ONE stay (what it is, what is included, its itinerary or price; tent, A-Frame; chosen or not) -> pass stay: "
         "code sends the owner's stay text and its photos and returns its rate and the itinerary facts.",
         {"type": "object", "properties": {
@@ -2559,6 +2560,7 @@ class AgentTools:
         if (stay_name := str(args.get("stay") or "").strip()) and prop.pricing == PER_PERSON:
             return self._stay_details(prop, enq, stay_name, [o.strip() for o in outs], start)
         facts: dict[str, Any] = {}
+        photos_before = bool(bot._sent_photos(self.phone))  # photos already went in this conversation
         head = _words(next((ln for ln in prop.intro.split("\n") if ln.strip()), ""))
         if prop.intro and not any(head and _words(o)[:len(head)] == head for o in outs):
             rts = sorted((r for r in bot.repo.list_room_types(prop.id) if r.active),
@@ -2568,13 +2570,32 @@ class AgentTools:
                 text = text.replace("{price}", _money(rts[0].base_rate)).replace("{room}", rts[0].name)
             self.out.text("glimpse", text)
             facts["glimpse_sent"] = True
-        general = pp.general_photos(prop, pp.sent_refs(bot, self.phone, self.out), bot)
-        if general:
-            self.out.photos(f"photos:{len(general)}", general)
-            facts["general_photos_sent"] = len(general)
-        if not facts:
-            self.out.text("all_photos_sent", "All the photos are sent above.")
-            facts["all_already_sent"] = True
+        per_person = prop.pricing == PER_PERSON
+        if per_person:
+            # live, 2026-12-15: a per-person resort keeps its photos in its packages (common photos, each stay's), so
+            # the general photos were none and "All the photos are sent above." went with no photo at all. Any
+            # per-person resort: its photos and one photo of each stay, and each stay's rate per person for the reply
+            shown = self._stay_samples(prop, "")
+            if shown["photos"]:
+                facts.update(general_photos_sent=shown["photos"], stays_shown=shown["stays"])
+        else:
+            general = pp.general_photos(prop, pp.sent_refs(bot, self.phone, self.out), bot)
+            if general:
+                self.out.photos(f"photos:{len(general)}", general)
+                facts["general_photos_sent"] = len(general)
+        if not facts:  # the owner's line only when photos really went earlier in this chat; else nothing is claimed
+            if photos_before:
+                self.out.text("all_photos_sent", "All the photos are sent above.")
+                facts["all_already_sent"] = True
+            else:
+                facts["no_photo_uploaded_yet"] = True
+        if per_person:
+            doc = packages.doc_of(prop)
+            nights = (enq.check_out - enq.check_in).days if enq.check_in and enq.check_out else None
+            offered = packages.enabled_packages(doc)
+            fits = [p for p in offered if p["nights"] == nights] or offered
+            facts["rate_per_person"] = {s["name"]: {p["name"]: p["rates"][s["id"]] for p in fits if p["rates"].get(s["id"])}
+                                        for s in packages.enabled_stays(doc)}
         # the open booking step: only an ask the bot already made in this conversation, not among its last 3 messages
         step, last3 = "", outs[-3:]
         if enq.next_step == "ask_details" and any("please share these details" in o.lower() for o in outs):
@@ -2583,9 +2604,20 @@ class AgentTools:
             step = "" if any("name and mobile" in o.lower() for o in last3) else "name_mobile"
         self.out.move_last(("ai",))  # a reminder the AI already wrote goes after the glimpse and photos
         enq.save(bot.repo, self.phone)
-        note = ("Sent by code. Never write the glimpse, prices, availability or the form. "
-                + (f"You MAY add ONE short reminder in your own words for the open step ({step}), max 10 words, via "
-                   "reply(); otherwise send nothing." if step else "Send nothing more (no reply() needed)."))
+        reminder = (f"You MAY add ONE short reminder in your own words for the open step ({step}), max 10 words"
+                    if step else "")
+        if per_person:  # the guest asked for details: the rates go in the reply (photos never described as sent if none)
+            note = ("Sent by code. In ONE short reply(): each stay's rate per person from rate_per_person, with the package "
+                    "name. Never the form, availability or a rate not in rate_per_person. " + (reminder + "." if step else ""))
+        elif facts.get("no_photo_uploaded_yet"):
+            note = ("Nothing was sent. Answer what they asked in one or two short lines from FACTS with reply(). "
+                    + (reminder + "." if step else ""))
+        else:
+            note = ("Sent by code. Never write the glimpse, prices, availability or the form. "
+                    + (reminder + ", via reply(); otherwise send nothing." if step
+                       else "Send nothing more (no reply() needed)."))
+        if not facts.get("general_photos_sent") and (per_person or facts.get("no_photo_uploaded_yet")):
+            note = f"{NO_PHOTO_NOTE} {note}"
         return self._result(True, {**facts, "open_step_reminder": step}, start, enq, note)
 
     def owner_answer(self, args: dict[str, Any]) -> dict[str, Any]:
